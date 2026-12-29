@@ -64,6 +64,7 @@ const heatMeter = document.querySelector("#heat-meter");
 const heatMeterFill = document.querySelector("#heat-meter-fill");
 const stageGuide = document.querySelector("#stage-guide");
 const guideStep = document.querySelector("#guide-step");
+const guideCount = document.querySelector("#guide-count");
 const guideTitle = document.querySelector("#guide-title");
 const guideCopy = document.querySelector("#guide-copy");
 const tutorialAction = document.querySelector("#tutorial-action");
@@ -124,6 +125,7 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !heatMeterFill
   || !stageGuide
   || !guideStep
+  || !guideCount
   || !guideTitle
   || !guideCopy
   || !(tutorialAction instanceof HTMLButtonElement)) {
@@ -168,29 +170,57 @@ const pigments = [
 const tutorialSteps = [
   {
     title: "Move Sol",
-    copy: "Use A/D or ←/→, or hold the on-screen arrows, to move across the jungle.",
+    copy: "Use A/D or ←/→, or hold the on-screen arrows. Walk along the forest floor.",
   },
   {
     title: "Jump and land",
-    copy: "Press Space or ↑, or tap Jump, to hop onto the vine platforms.",
+    copy: "Press Space or ↑, or tap Jump. Land on a glowing vine platform to continue.",
   },
   {
     title: "Match a pigment",
-    copy: "Press C or SHIFT PIGMENT until Sol turns Glacial. It attunes nodes and keeps the Predator Eyes meter calm.",
+    copy: "Press C or SHIFT PIGMENT until Sol turns Glacial. The network nodes require this pigment.",
   },
   {
     title: "Collect embers",
-    copy: "Touch a glowing ember while grounded to collect a charge. Watch the ember-energy counter.",
+    copy: "While grounded, walk into a glowing ember to collect a charge. Watch the energy counter.",
   },
   {
     title: "Activate the thermophile",
-    copy: "With Glacial selected, visit each network node in turn and transfer one ember charge to it.",
+    copy: "With Glacial selected and a charge, stand by each glowing node. Each node uses one charge.",
   },
   {
     title: "Open the auxiliary exit",
-    copy: "Power both nodes to open the exit. Wait for the gate animation, then head right.",
+    copy: "Power both nodes to open the gate. Wait for its animation, then walk right to the exit.",
   },
 ];
+
+function createTutorialState(active) {
+  return {
+    active,
+    step: 0,
+    stepStartedAt: performance.now(),
+    moved: false,
+    jumped: false,
+    pigmentChanged: false,
+    emberCollected: false,
+    networkActivated: false,
+    completed: false,
+  };
+}
+
+function advanceTutorialStep(tutorial) {
+  tutorial.step += 1;
+  tutorial.stepStartedAt = performance.now();
+  tutorial.moved = false;
+  tutorial.jumped = false;
+  tutorial.pigmentChanged = false;
+  tutorial.emberCollected = false;
+  tutorial.networkActivated = false;
+  if (tutorial.step >= tutorialSteps.length) {
+    tutorial.active = false;
+    tutorial.completed = true;
+  }
+}
 
 const predatorMessages = {
   hidden: "The eyes are scanning the canopy. Glacial pigment is safest nearby.",
@@ -241,14 +271,7 @@ const scene = {
     state: "hidden",
     lastUpdate: 0,
   },
-  tutorial: {
-    active: false,
-    step: 0,
-    stepStartedAt: 0,
-    moved: false,
-    jumped: false,
-    completed: false,
-  },
+  tutorial: createTutorialState(false),
   nodes: [],
   embers: [],
   doors: [],
@@ -627,7 +650,7 @@ function updatePlayer(timestamp) {
       playFootstepSound(player.platformIndex);
       player.nextFootstepAt = timestamp + 310;
     }
-    if (scene.guidedStage && scene.tutorial.active) {
+    if (scene.guidedStage && scene.tutorial.active && scene.tutorial.step === 0) {
       scene.tutorial.moved = true;
     }
     setPlayerState("walking");
@@ -780,7 +803,7 @@ function jumpPlayer() {
   player.grounded = false;
   player.platformIndex = null;
   player.velocityY = -495;
-  if (scene.guidedStage && scene.tutorial.active) {
+  if (scene.guidedStage && scene.tutorial.active && scene.tutorial.step === 1) {
     scene.tutorial.jumped = true;
   }
   setPlayerState("jumping");
@@ -792,6 +815,9 @@ function shiftPlayerColor() {
     return;
   }
   scene.player.pigmentIndex = (scene.player.pigmentIndex + 1) % pigments.length;
+  if (scene.guidedStage && scene.tutorial.active && scene.tutorial.step === 2) {
+    scene.tutorial.pigmentChanged = true;
+  }
   updatePigmentReadout();
   playTone(460 + scene.player.pigmentIndex * 90);
 }
@@ -872,14 +898,7 @@ function setupThermophileNetwork() {
   scene.player.health = 100;
   scene.player.healthCooldownUntil = 0;
   updateHealthReadout();
-  scene.tutorial = {
-    active: scene.guidedStage,
-    step: 0,
-    stepStartedAt: performance.now(),
-    moved: false,
-    jumped: false,
-    completed: false,
-  };
+  scene.tutorial = createTutorialState(scene.guidedStage);
   const platformWidth = scene.width < 360 ? 100 : 155;
   const stageTwoExitPlatformWidth = scene.width < 300 ? 40 : scene.width < 520 ? 60 : 150;
   scene.platforms = scene.guidedStage
@@ -1360,6 +1379,9 @@ function updateEnergySources(timestamp) {
 
     ember.collected = true;
     player.emberEnergy += 1;
+    if (scene.guidedStage && scene.tutorial.active && scene.tutorial.step === 3) {
+      scene.tutorial.emberCollected = true;
+    }
     awardStageScore("embers", stageScoreAwards.ember);
     updateEmberReadout();
     updateCollectedEmberReadout();
@@ -1401,6 +1423,9 @@ function updateThermophileNetwork() {
     updateDoorEnergyReadout();
     node.linked = true;
     node.state = "linked";
+    if (scene.guidedStage && scene.tutorial.active && scene.tutorial.step === 4) {
+      scene.tutorial.networkActivated = true;
+    }
     awardStageScore("nodes", stageScoreAwards.node);
     spawnParticleBurst(getNetworkNodeX(node), getNetworkNodeY(node), pigments[node.pigmentIndex].color, 12, 105);
     newLinks += 1;
@@ -1631,31 +1656,68 @@ function updateGuidedObjective() {
   const pigment = pigments[door.pigmentIndex];
   const tutorial = scene.tutorial;
   if (tutorial.active) {
+    const allEmbersCollected = scene.embers.length > 0
+      && scene.embers.every((ember) => ember.collected);
+    const allNodesLinked = scene.nodes.length > 0
+      && scene.nodes.every((node) => node.linked);
     const stepComplete = [
       tutorial.moved,
       tutorial.jumped && player.grounded,
-      player.pigmentIndex === door.pigmentIndex,
-      scene.embers.some((ember) => ember.collected),
-      scene.nodes.length > 0 && scene.nodes.every((node) => node.linked),
+      tutorial.pigmentChanged && player.pigmentIndex === door.pigmentIndex,
+      tutorial.emberCollected,
+      tutorial.networkActivated && allNodesLinked,
       door.state === "open" && performance.now() - tutorial.stepStartedAt >= 1200,
     ];
     if (stepComplete[tutorial.step]) {
-      tutorial.step += 1;
-      tutorial.stepStartedAt = performance.now();
+      advanceTutorialStep(tutorial);
     }
-    if (tutorial.step >= tutorialSteps.length) {
-      tutorial.active = false;
-      tutorial.completed = true;
-    } else {
+    if (tutorial.active) {
       const currentStep = tutorialSteps[tutorial.step];
-      guideStep.textContent = String(tutorial.step + 1).padStart(2, "0");
-      guideTitle.textContent = currentStep.title;
-      guideCopy.textContent = currentStep.copy;
-      tutorialAction.textContent = "SKIP TUTORIAL";
+      const stepLabel = String(tutorial.step + 1).padStart(2, "0");
+      if (guideStep.textContent !== stepLabel) {
+        guideStep.textContent = stepLabel;
+      }
+      guideCount.hidden = false;
+      const countLabel = `STEP ${tutorial.step + 1} OF ${tutorialSteps.length}`;
+      if (guideCount.textContent !== countLabel) {
+        guideCount.textContent = countLabel;
+      }
+      if (guideTitle.textContent !== currentStep.title) {
+        guideTitle.textContent = currentStep.title;
+      }
+      let copy = currentStep.copy;
+      let canContinue = false;
+
+      if (tutorial.step === 2
+        && player.pigmentIndex === door.pigmentIndex
+        && !tutorial.pigmentChanged) {
+        copy = "Sol is already Glacial. Continue to review pigment switching, or cycle the pigments to try it.";
+        canContinue = true;
+      } else if (tutorial.step === 3 && allEmbersCollected && !tutorial.emberCollected) {
+        copy = "All available embers are collected. Continue to review how charges power the network.";
+        canContinue = true;
+      } else if (tutorial.step === 4 && allNodesLinked && !tutorial.networkActivated) {
+        copy = "Both nodes are already active. Continue to review how matching pigment and ember charges activate the network.";
+        canContinue = true;
+      }
+
+      if (guideCopy.textContent !== copy) {
+        guideCopy.textContent = copy;
+      }
+      tutorialAction.hidden = scene.stageComplete;
+      const action = canContinue ? "continue" : "skip";
+      const actionLabel = canContinue ? "CONTINUE" : "SKIP TUTORIAL";
+      if (tutorialAction.dataset.action !== action) {
+        tutorialAction.dataset.action = action;
+      }
+      if (tutorialAction.textContent !== actionLabel) {
+        tutorialAction.textContent = actionLabel;
+      }
       return;
     }
   }
 
+  guideCount.hidden = true;
   let step = "01";
   let title = "Gather ember energy";
   let copy = "Collect two glowing embers. Jump onto the calm vine platforms to find more.";
@@ -1700,6 +1762,7 @@ function updateGuidedObjective() {
   if (guideCopy.textContent !== copy) {
     guideCopy.textContent = copy;
   }
+  tutorialAction.dataset.action = "replay";
   tutorialAction.textContent = tutorial.completed ? "REPLAY TUTORIAL" : "START TUTORIAL";
 }
 
@@ -2633,16 +2696,13 @@ tutorialAction.addEventListener("click", () => {
     return;
   }
   if (scene.tutorial.active) {
-    scene.tutorial.active = false;
+    if (tutorialAction.dataset.action === "continue") {
+      advanceTutorialStep(scene.tutorial);
+    } else {
+      scene.tutorial.active = false;
+    }
   } else {
-    scene.tutorial = {
-      active: true,
-      step: 0,
-      stepStartedAt: performance.now(),
-      moved: false,
-      jumped: false,
-      completed: false,
-    };
+    scene.tutorial = createTutorialState(true);
   }
   updateGuidedObjective();
 });

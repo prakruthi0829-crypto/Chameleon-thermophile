@@ -1072,9 +1072,25 @@ h1 span {
   font-size: 0.62rem;
 }
 
+.guide-heading {
+  display: flex;
+  min-height: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
 .stage-guide strong {
   color: #e5eee0;
   font-size: 0.72rem;
+}
+
+.guide-count {
+  color: #829287;
+  font-size: 0.46rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
 }
 
 .game-panel .stage-guide p {
