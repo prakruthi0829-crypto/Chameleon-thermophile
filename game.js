@@ -300,9 +300,10 @@ let jungleMusicStep = 0;
 const jungleMusicNodes = [];
 let soundEnabled = true;
 let volume = Number(volumeControl.value) / 100;
+let animationFrameId = null;
 
 function resizeCanvas() {
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, window.innerWidth < 680 ? 1.5 : 2);
   scene.width = window.innerWidth;
   scene.height = window.innerHeight;
   canvas.width = Math.round(scene.width * pixelRatio);
@@ -2204,6 +2205,7 @@ function drawChameleonLeg(attachX, walkCycle, phase, color) {
 }
 
 function render(timestamp) {
+  animationFrameId = null;
   drawBackground(timestamp);
   if (scene.playing) {
     if (!scene.stageComplete && !scene.stageFailed) {
@@ -2226,7 +2228,34 @@ function render(timestamp) {
     drawParticleEffects(timestamp);
     drawChameleon(timestamp);
   }
-  window.requestAnimationFrame(render);
+  if (!document.hidden) {
+    animationFrameId = window.requestAnimationFrame(render);
+  }
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) {
+    pressedKeys.clear();
+    touchDirections.clear();
+    if (animationFrameId !== null) {
+      window.cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+    stopJungleMusic();
+    return;
+  }
+
+  const now = performance.now();
+  scene.player.lastUpdate = 0;
+  scene.player.heatLastUpdate = now;
+  scene.predator.lastUpdate = now;
+  scene.effectLastUpdate = 0;
+  if (scene.playing && soundEnabled && volume > 0) {
+    startJungleMusic();
+  }
+  if (animationFrameId === null) {
+    animationFrameId = window.requestAnimationFrame(render);
+  }
 }
 
 function ensureAudioContext() {
@@ -2706,5 +2735,8 @@ volumeControl.addEventListener("input", () => {
 
 initializeLevelSelectionFromUrl();
 window.addEventListener("resize", resizeCanvas);
+document.addEventListener("visibilitychange", handleVisibilityChange);
 resizeCanvas();
-window.requestAnimationFrame(render);
+if (!document.hidden) {
+  animationFrameId = window.requestAnimationFrame(render);
+}

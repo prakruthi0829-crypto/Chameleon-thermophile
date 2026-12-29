@@ -130,7 +130,8 @@ input:focus-visible {
   min-height: 100vh;
   min-height: 100svh;
   margin: 0 auto;
-  padding: 0 7.3%;
+  padding-right: max(7.3%, env(safe-area-inset-right));
+  padding-left: max(7.3%, env(safe-area-inset-left));
   flex-direction: column;
 }
 
@@ -1904,7 +1905,10 @@ kbd {
   .app {
     min-height: 100vh;
     min-height: 100svh;
-    padding: 0 1.25rem;
+    padding-top: env(safe-area-inset-top);
+    padding-right: max(1.25rem, env(safe-area-inset-right));
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: max(1.25rem, env(safe-area-inset-left));
   }
 
   .topbar {
@@ -2009,7 +2013,8 @@ kbd {
 
 @media (max-width: 400px) {
   .app {
-    padding: 0 1rem;
+    padding-right: max(1rem, env(safe-area-inset-right));
+    padding-left: max(1rem, env(safe-area-inset-left));
   }
 
   .wordmark {
@@ -2050,6 +2055,76 @@ kbd {
 
   .instructions-dialog {
     padding: 2rem 1.4rem 1.5rem;
+  }
+}
+
+@media (max-height: 680px) and (min-width: 681px) {
+  .topbar {
+    min-height: 64px;
+  }
+
+  .hero-copy {
+    padding: 1.5rem 0;
+  }
+
+  .hero-description {
+    margin: 0.9rem 0 1.25rem;
+    line-height: 1.5;
+  }
+
+  .character-side {
+    min-height: 350px;
+  }
+
+  .chameleon-art {
+    width: min(34vw, 320px);
+    height: min(32vw, 310px);
+  }
+
+  .game-panel {
+    top: 2%;
+    max-height: 96%;
+    padding: 1.25rem 1.4rem;
+  }
+
+  .footer {
+    min-height: 46px;
+  }
+}
+
+@media (max-height: 500px) and (max-width: 680px) {
+  .topbar {
+    min-height: 56px;
+  }
+
+  .hero-copy {
+    padding: 1.2rem 0;
+  }
+
+  h1 {
+    font-size: clamp(2.1rem, 8vw, 3.2rem);
+  }
+
+  .hero-description {
+    margin: 0.65rem 0 1rem;
+    line-height: 1.45;
+  }
+
+  .game-panel {
+    top: 0;
+    max-height: 100%;
+    padding: 1rem;
+  }
+
+  .movement-controls {
+    bottom: 2%;
+  }
+}
+
+@media (hover: none) {
+  .level-card:hover,
+  .play-button:hover {
+    transform: none;
   }
 }
 
