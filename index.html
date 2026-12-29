@@ -126,9 +126,16 @@
 
       <section class="game-screen" id="game-screen" hidden aria-labelledby="game-status-title">
         <div class="game-panel">
-          <div class="eyebrow"><span class="eyebrow-line"></span> EXPEDITION STARTED</div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> <span id="game-mode-label">EXPEDITION STARTED</span></div>
           <h2 id="game-status-title">Welcome to<br><span id="active-level-name">Verdant Canopy</span></h2>
-          <p>Collect ember sparks for energy. Match Sol’s pigment, then approach a node to spend one charge. Power each connected pair to open its auxiliary door.</p>
+          <div class="stage-guide" id="stage-guide" hidden aria-live="polite">
+            <span class="guide-step" id="guide-step">01</span>
+            <div>
+              <strong id="guide-title">Collect ember energy</strong>
+              <p id="guide-copy">Gather two glowing embers to power the network.</p>
+            </div>
+          </div>
+          <p>Collect embers, match the network’s pigment, and approach its nodes to transfer energy.</p>
           <div class="player-readout" aria-live="polite">
             <span>PLAYER STATE</span>
             <strong id="player-state">IDLE</strong>
@@ -152,14 +159,14 @@
             <span>AUXILIARY DOORS</span>
             <strong id="door-status" data-state="sealed">0 / 2 SEALED</strong>
           </div>
-          <div class="door-requirements" role="group" aria-label="Door network energy requirements">
-            <div class="door-requirement">
-              <span><i id="west-door-pigment" aria-hidden="true"></i> WEST GATE · GLACIAL</span>
-              <strong id="west-door-energy">0 / 2</strong>
+          <div class="door-requirements" id="door-requirements" role="group" aria-label="Door network energy requirements">
+            <div class="door-requirement" id="door-row-one">
+              <span><i id="door-pigment-one" aria-hidden="true"></i><span id="door-name-one">WEST GATE · GLACIAL</span></span>
+              <strong id="door-energy-one">0 / 2</strong>
             </div>
-            <div class="door-requirement">
-              <span><i id="east-door-pigment" aria-hidden="true"></i> EAST GATE · EMBER</span>
-              <strong id="east-door-energy">0 / 2</strong>
+            <div class="door-requirement" id="door-row-two">
+              <span><i id="door-pigment-two" aria-hidden="true"></i><span id="door-name-two">EAST GATE · EMBER</span></span>
+              <strong id="door-energy-two">0 / 2</strong>
             </div>
           </div>
           <div class="game-actions">

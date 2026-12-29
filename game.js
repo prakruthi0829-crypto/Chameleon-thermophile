@@ -9,6 +9,7 @@ const menuScreen = document.querySelector("#menu-screen");
 const gameScreen = document.querySelector("#game-screen");
 const levelNumber = document.querySelector("#level-number");
 const activeLevelName = document.querySelector("#active-level-name");
+const gameModeLabel = document.querySelector("#game-mode-label");
 const instructionsDialog = document.querySelector("#instructions-dialog");
 const soundToggle = document.querySelector("#sound-toggle");
 const soundLabel = document.querySelector("#sound-label");
@@ -22,13 +23,18 @@ const emberEnergyLabel = document.querySelector("#ember-energy");
 const networkProgress = document.querySelector("#network-progress");
 const networkStateLabel = document.querySelector("#network-state");
 const doorStatus = document.querySelector("#door-status");
-const westDoorEnergy = document.querySelector("#west-door-energy");
-const eastDoorEnergy = document.querySelector("#east-door-energy");
-const westDoorPigment = document.querySelector("#west-door-pigment");
-const eastDoorPigment = document.querySelector("#east-door-pigment");
+const doorRows = [document.querySelector("#door-row-one"), document.querySelector("#door-row-two")];
+const doorNames = [document.querySelector("#door-name-one"), document.querySelector("#door-name-two")];
+const doorEnergyLabels = [document.querySelector("#door-energy-one"), document.querySelector("#door-energy-two")];
+const doorPigmentSwatches = [document.querySelector("#door-pigment-one"), document.querySelector("#door-pigment-two")];
+const stageGuide = document.querySelector("#stage-guide");
+const guideStep = document.querySelector("#guide-step");
+const guideTitle = document.querySelector("#guide-title");
+const guideCopy = document.querySelector("#guide-copy");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
+|| !gameModeLabel
   || !(instructionsDialog instanceof HTMLDialogElement)
   || !(soundToggle instanceof HTMLButtonElement)
   || !(volumeControl instanceof HTMLInputElement)
@@ -41,10 +47,14 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !networkProgress
   || !networkStateLabel
   || !doorStatus
-  || !westDoorEnergy
-  || !eastDoorEnergy
-  || !westDoorPigment
-  || !eastDoorPigment) {
+  || doorRows.some((row) => !row)
+  || doorNames.some((label) => !label)
+  || doorEnergyLabels.some((label) => !label)
+  || doorPigmentSwatches.some((swatch) => !swatch)
+  || !stageGuide
+  || !guideStep
+  || !guideTitle
+  || !guideCopy) {
   throw new Error("The game menu could not be initialized.");
 }
 
@@ -66,9 +76,12 @@ const scene = {
   height: 0,
   playing: false,
   selectedLevel: "canopy",
+  guidedStage: false,
+  stageComplete: false,
   nodes: [],
   embers: [],
   doors: [],
+  platforms: [],
   networkState: "dormant",
   particles: Array.from({ length: 58 }, () => ({
     x: Math.random(),
@@ -84,6 +97,7 @@ const scene = {
     y: 0,
     velocityY: 0,
     grounded: true,
+    platformIndex: null,
     facing: 1,
     hue: pigments[0].hue,
     pigmentIndex: 0,
@@ -390,16 +404,53 @@ function updatePlayer(timestamp) {
 function resolvePlayerCollisions(player, nextX, nextY, scale) {
   const horizontalInset = 135 * scale;
   player.x = Math.max(horizontalInset, Math.min(scene.width - horizontalInset, nextX));
+  const previousY = player.y;
+
+  if (player.grounded && player.platformIndex !== null) {
+    const standingPlatform = scene.platforms[player.platformIndex];
+    if (standingPlatform && overlapsPlatform(player.x, standingPlatform, scale)) {
+      player.y = getPlatformBounds(standingPlatform).top - scene.height * 0.78;
+      return;
+    }
+    player.grounded = false;
+    player.platformIndex = null;
+  } else if (player.grounded) {
+    player.y = 0;
+    return;
+  }
+
+  if (player.velocityY >= 0) {
+    for (let index = 0; index < scene.platforms.length; index += 1) {
+      const platform = scene.platforms[index];
+      const platformOffset = getPlatformBounds(platform).top - scene.height * 0.78;
+      if (previousY <= platformOffset
+        && nextY >= platformOffset
+        && overlapsPlatform(player.x, platform, scale)) {
+        player.y = platformOffset;
+        player.velocityY = 0;
+        player.grounded = true;
+        player.platformIndex = index;
+        return;
+      }
+    }
+  }
 
   if (nextY >= 0 && player.velocityY >= 0) {
     player.y = 0;
     player.velocityY = 0;
     player.grounded = true;
+    player.platformIndex = null;
     return;
   }
 
   player.y = nextY;
   player.grounded = false;
+  player.platformIndex = null;
+}
+
+function overlapsPlatform(playerX, platform, scale) {
+  const bounds = getPlatformBounds(platform);
+  return Math.abs(playerX - bounds.centerX) <= bounds.width / 2 + 12 * scale;
 }
 
 function setPlayerState(state) {
@@ -416,6 +467,7 @@ function jumpPlayer() {
     return;
   }
   player.grounded = false;
+  player.platformIndex = null;
   player.velocityY = -495;
   setPlayerState("jumping");
   playTone(740);
@@ -435,19 +487,52 @@ function updatePigmentReadout() {
 }
 
 function setupThermophileNetwork() {
-  const positions = [0.1, 0.36, 0.63, 0.9];
-  const doorOrder = [0, 0, 1, 1];
-  scene.doors = [
-    { name: "West Gate", position: 0, nodeIndices: [0, 1], pigmentIndex: 2, energy: 0, energyRequired: 2, state: "sealed", progress: 0, activationTime: 0 },
-    { name: "East Gate", position: 1, nodeIndices: [2, 3], pigmentIndex: 1, energy: 0, energyRequired: 2, state: "sealed", progress: 0, activationTime: 0 },
-  ];
-  scene.nodes = positions.map((position, index) => ({
-    position,
-    doorIndex: doorOrder[index],
-    pigmentIndex: scene.doors[doorOrder[index]].pigmentIndex,
+  scene.guidedStage = scene.selectedLevel === "canopy";
+  scene.stageComplete = false;
+  const platformWidth = scene.width < 360 ? 100 : 155;
+  scene.platforms = scene.guidedStage
+    ? [
+      { position: 0.1, width: platformWidth, rise: 60, color: "#6ce7d1" },
+      { position: 0.36, width: platformWidth, rise: 100, color: "#c890ed" },
+      { position: 0.62, width: platformWidth, rise: 60, color: "#a6ee9b" },
+    ]
+    : [];
+
+  const doorConfigs = scene.guidedStage
+    ? [
+      { name: "Auxiliary Exit", position: 0.98, nodeIndices: [0, 1], pigmentIndex: 2, energyRequired: 2 },
+    ]
+    : [
+      { name: "West Gate", position: 0, nodeIndices: [0, 1], pigmentIndex: 2, energyRequired: 2 },
+      { name: "East Gate", position: 1, nodeIndices: [2, 3], pigmentIndex: 1, energyRequired: 2 },
+    ];
+  scene.doors = doorConfigs.map((door) => ({
+    ...door,
+    energy: 0,
+    state: "sealed",
+    progress: 0,
+    activationTime: 0,
+  }));
+
+  const nodeConfigs = scene.guidedStage
+    ? [
+      { position: 0.36, platformIndex: 1, doorIndex: 0 },
+      { position: 0.62, platformIndex: 2, doorIndex: 0 },
+    ]
+    : [
+      { position: 0.1, doorIndex: 0 },
+      { position: 0.36, doorIndex: 0 },
+      { position: 0.63, doorIndex: 1 },
+      { position: 0.9, doorIndex: 1 },
+    ];
+  scene.nodes = nodeConfigs.map((node) => ({
+    ...node,
+    pigmentIndex: scene.doors[node.doorIndex].pigmentIndex,
     linked: false,
     state: "dormant",
   }));
+
+  stageGuide.hidden = !scene.guidedStage;
   doorStatus.textContent = `0 / ${scene.doors.length} SEALED`;
   doorStatus.dataset.state = "sealed";
   scene.networkState = "dormant";
@@ -455,15 +540,23 @@ function setupThermophileNetwork() {
   networkStateLabel.textContent = "DORMANT";
   networkStateLabel.dataset.state = "dormant";
   scene.player.emberEnergy = 0;
-  setupEmberSources();
+  setupEmberSources(scene.guidedStage);
   updateEmberReadout();
   updateDoorEnergyReadout();
+  updateGuidedObjective();
 }
 
-function setupEmberSources() {
-  const positions = [0.18, 0.31, 0.45, 0.59, 0.74, 0.82];
-  scene.embers = positions.map((position, index) => ({
-    position,
+function setupEmberSources(guidedStage) {
+  const sources = guidedStage
+    ? [
+      { position: 0.18 },
+      { position: 0.1, platformIndex: 0 },
+      { position: 0.36, platformIndex: 1 },
+      { position: 0.62, platformIndex: 2 },
+    ]
+    : [0.18, 0.31, 0.45, 0.59, 0.74, 0.82].map((position) => ({ position }));
+  scene.embers = sources.map((source, index) => ({
+    ...source,
     phase: index * 1.4,
     collected: false,
   }));
@@ -475,6 +568,73 @@ function getSceneX(position) {
   return inset + (scene.width - inset * 2) * position;
 }
 
+function getPlatformBounds(platform) {
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  return {
+    centerX: getSceneX(platform.position),
+    width: platform.width * scale,
+    top: scene.height * 0.78 - platform.rise * scale,
+  };
+}
+
+function getNetworkAnchorY(node) {
+  if (node.platformIndex === undefined) {
+    return scene.height * 0.78;
+  }
+  return getPlatformBounds(scene.platforms[node.platformIndex]).top;
+}
+
+function getNetworkNodeY(node) {
+  return getNetworkAnchorY(node) - 47;
+}
+
+function getEmberY(ember, time) {
+  const supportY = ember.platformIndex === undefined
+    ? scene.height * 0.78
+    : getPlatformBounds(scene.platforms[ember.platformIndex]).top;
+  return supportY - 30 + Math.sin(time * 2 + ember.phase) * 4;
+}
+
+function drawPlatforms() {
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  for (const platform of scene.platforms) {
+    const bounds = getPlatformBounds(platform);
+    const height = 14 * scale;
+    const left = bounds.centerX - bounds.width / 2;
+    const right = bounds.centerX + bounds.width / 2;
+    const bottom = bounds.top + height;
+    const fill = context.createLinearGradient(left, bounds.top, right, bottom);
+    fill.addColorStop(0, "#29463c");
+    fill.addColorStop(1, "#142923");
+
+    context.save();
+    context.shadowColor = `${platform.color}55`;
+    context.shadowBlur = 12;
+    context.beginPath();
+    context.moveTo(left + 8 * scale, bounds.top);
+    context.lineTo(right - 8 * scale, bounds.top);
+    context.quadraticCurveTo(right, bounds.top, right, bounds.top + 8 * scale);
+    context.lineTo(right - 4 * scale, bottom);
+    context.lineTo(left + 4 * scale, bottom);
+    context.lineTo(left, bounds.top + 8 * scale);
+    context.quadraticCurveTo(left, bounds.top, left + 8 * scale, bounds.top);
+    context.closePath();
+    context.fillStyle = fill;
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = `${platform.color}b0`;
+    context.lineWidth = 1.4 * scale;
+    context.stroke();
+    context.beginPath();
+    context.moveTo(left + 10 * scale, bounds.top + 2 * scale);
+    context.lineTo(right - 10 * scale, bounds.top + 2 * scale);
+    context.strokeStyle = `${platform.color}80`;
+    context.lineWidth = 2 * scale;
+    context.stroke();
+    context.restore();
+  }
+}
+
 function getNetworkNodeX(node) {
   return getSceneX(node.position);
 }
@@ -484,25 +644,33 @@ function updateEmberReadout() {
 }
 
 function updateDoorEnergyReadout() {
-  const labels = [westDoorEnergy, eastDoorEnergy];
-  const swatches = [westDoorPigment, eastDoorPigment];
-
   scene.doors.forEach((door, index) => {
     const pigment = pigments[door.pigmentIndex];
-    labels[index].textContent = `${door.energy} / ${door.energyRequired}`;
-    swatches[index].style.backgroundColor = pigment.color;
-    swatches[index].style.boxShadow = `0 0 8px ${pigment.color}`;
+    doorRows[index].hidden = false;
+    doorNames[index].textContent = `${door.name.toUpperCase()} · ${pigment.name.toUpperCase()}`;
+    doorEnergyLabels[index].textContent = `${door.energy} / ${door.energyRequired}`;
+    doorPigmentSwatches[index].style.backgroundColor = pigment.color;
+    doorPigmentSwatches[index].style.boxShadow = `0 0 8px ${pigment.color}`;
+  });
+  doorRows.slice(scene.doors.length).forEach((row) => {
+    row.hidden = true;
   });
 }
 
-function updateEnergySources() {
+function updateEnergySources(timestamp) {
   const player = scene.player;
   const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const playerFootY = scene.height * 0.78 + player.y;
+  const time = timestamp / 1000;
 
   for (const ember of scene.embers) {
+    const supportY = ember.platformIndex === undefined
+      ? scene.height * 0.78
+      : getPlatformBounds(scene.platforms[ember.platformIndex]).top;
     if (ember.collected
       || !player.grounded
-      || Math.abs(player.x - getSceneX(ember.position)) > 36 * scale) {
+      || Math.abs(player.x - getSceneX(ember.position)) > 36 * scale
+      || Math.abs(playerFootY - supportY) > 24 * scale) {
       continue;
     }
 
@@ -533,9 +701,10 @@ function updateThermophileNetwork() {
     }
     if (!pigmentMatches
       || !player.grounded
+      || Math.abs(scene.height * 0.78 + player.y - getNetworkAnchorY(node)) > 20 * scale
       || player.emberEnergy <= 0
       || door.energy >= door.energyRequired
-      || Math.abs(player.x - getNetworkNodeX(node)) > 68 * scale) {
+      || Math.abs(player.x - getNetworkNodeX(node)) > 36 * scale) {
       continue;
     }
 
@@ -613,8 +782,65 @@ function updateAuxiliaryDoors(timestamp) {
   }
 }
 
+function updateGuidedObjective() {
+  if (!scene.guidedStage) {
+    return;
+  }
+
+  const player = scene.player;
+  const door = scene.doors[0];
+  const pigment = pigments[door.pigmentIndex];
+  let step = "01";
+  let title = "Gather ember energy";
+  let copy = "Collect two glowing embers. Jump onto the calm vine platforms to find more.";
+
+  if (scene.stageComplete) {
+    step = "✓";
+    title = "Stage complete";
+    copy = "You powered the thermophile network and reached the auxiliary exit.";
+  } else if (door.state === "open") {
+    step = "03";
+    title = "Reach the auxiliary exit";
+    copy = "The gate is open. Walk to the glowing door at the far right.";
+    const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+    if (player.grounded
+      && player.platformIndex === null
+      && Math.abs(player.x - getSceneX(door.position)) <= 72 * scale) {
+      scene.stageComplete = true;
+      setPlayerState("complete");
+      step = "✓";
+      title = "Stage complete";
+      copy = "You powered the thermophile network and reached the auxiliary exit.";
+    }
+  } else if (door.state === "opening") {
+    step = "03";
+    title = "Exit door opening";
+    copy = "The network is powering the auxiliary exit. Get ready to move right.";
+  } else if (door.energy + player.emberEnergy < door.energyRequired) {
+    const remaining = door.energyRequired - door.energy - player.emberEnergy;
+    copy = `Collect ${remaining} more ember ${remaining === 1 ? "charge" : "charges"} to power the exit.`;
+  } else if (player.pigmentIndex !== door.pigmentIndex) {
+    step = "02";
+    title = `Shift to ${pigment.name}`;
+    copy = `Press C or SHIFT PIGMENT, then approach the matching nodes on the raised platforms.`;
+  } else {
+    step = "02";
+    title = "Charge the main network";
+    copy = `Transfer ember energy to both ${pigment.name} nodes. ${door.energy} of ${door.energyRequired} door charges transferred.`;
+  }
+
+  if (guideStep.textContent !== step) {
+    guideStep.textContent = step;
+  }
+  if (guideTitle.textContent !== title) {
+    guideTitle.textContent = title;
+  }
+  if (guideCopy.textContent !== copy) {
+    guideCopy.textContent = copy;
+  }
+}
+
 function drawEnergyEmbers(timestamp) {
-  const groundY = scene.height * 0.78;
   const time = reducedMotion.matches ? 0 : timestamp / 1000;
 
   for (const ember of scene.embers) {
@@ -623,7 +849,7 @@ function drawEnergyEmbers(timestamp) {
     }
 
     const x = getSceneX(ember.position);
-    const y = groundY - 34 + Math.sin(time * 2 + ember.phase) * 4;
+    const y = getEmberY(ember, time);
     const glow = context.createRadialGradient(x, y, 0, x, y, 35);
     glow.addColorStop(0, "#ffb46b85");
     glow.addColorStop(1, "#ff8c4700");
@@ -667,14 +893,14 @@ function drawThermophileNetwork(timestamp) {
       scene.nodes[door.nodeIndices[0]],
       scene.nodes[door.nodeIndices[1]],
       index,
-      groundY,
       time,
     );
   });
 
   scene.nodes.forEach((node, index) => {
     const x = getNetworkNodeX(node);
-    const y = groundY - 47;
+    const anchorY = getNetworkAnchorY(node);
+    const y = anchorY - 47;
     const pigment = pigments[node.pigmentIndex];
     const pulse = reducedMotion.matches ? 0 : (Math.sin(time * 2.2 + index) + 1) * 0.5;
     const active = node.state !== "dormant";
@@ -690,7 +916,7 @@ function drawThermophileNetwork(timestamp) {
     context.fill();
 
     context.beginPath();
-    context.moveTo(x, groundY - 3);
+    context.moveTo(x, anchorY - 3);
     context.lineTo(x, y + radius);
     context.strokeStyle = `${pigment.color}${active ? "c0" : "55"}`;
     context.lineWidth = active ? 2.5 : 1.5;
@@ -698,7 +924,7 @@ function drawThermophileNetwork(timestamp) {
 
     context.fillStyle = "#13211d";
     context.beginPath();
-    context.ellipse(x, groundY, 20, 6, 0, 0, Math.PI * 2);
+    context.ellipse(x, anchorY, 20, 6, 0, 0, Math.PI * 2);
     context.fill();
 
     const orb = context.createRadialGradient(x - 4, y - 5, 1, x, y, radius);
@@ -732,6 +958,7 @@ function drawThermophileNetwork(timestamp) {
 
 function drawDoorVine(door, node, index, groundY, time) {
   const nodeX = getNetworkNodeX(node);
+  const nodeY = getNetworkNodeY(node);
   const doorX = getSceneX(door.position);
   const doorY = groundY - 105;
   const pigment = pigments[node.pigmentIndex];
@@ -740,14 +967,14 @@ function drawDoorVine(door, node, index, groundY, time) {
   const controlY = groundY - 135 - (index % 2) * 12;
 
   context.beginPath();
-  context.moveTo(nodeX, groundY - 47);
+  context.moveTo(nodeX, nodeY);
   context.quadraticCurveTo(controlX, controlY, doorX, doorY);
   context.lineWidth = 5;
   context.lineCap = "round";
   context.strokeStyle = "#132723";
   context.stroke();
   context.beginPath();
-  context.moveTo(nodeX, groundY - 47);
+  context.moveTo(nodeX, nodeY);
   context.quadraticCurveTo(controlX, controlY, doorX, doorY);
   context.lineWidth = active ? 2.8 : 1.5;
   context.strokeStyle = `${pigment.color}${active ? "d0" : "38"}`;
@@ -757,7 +984,7 @@ function drawDoorVine(door, node, index, groundY, time) {
   context.shadowBlur = 0;
 
   if (active) {
-    const point = getQuadraticPoint(nodeX, groundY - 47, controlX, controlY, doorX, doorY, (time * 0.28 + index * 0.22) % 1);
+    const point = getQuadraticPoint(nodeX, nodeY, controlX, controlY, doorX, doorY, (time * 0.28 + index * 0.22) % 1);
     context.fillStyle = pigment.color;
     context.shadowColor = pigment.color;
     context.shadowBlur = 9;
@@ -873,12 +1100,12 @@ function drawDoorArch(x, top, bottom, width) {
   context.closePath();
 }
 
-function drawNetworkVine(first, second, index, groundY, time) {
+function drawNetworkVine(first, second, index, time) {
   const firstX = getNetworkNodeX(first);
   const secondX = getNetworkNodeX(second);
-  const firstY = groundY - 47;
-  const secondY = groundY - 47;
-  const control = { x: (firstX + secondX) / 2, y: groundY - 105 - (index % 2) * 15 };
+  const firstY = getNetworkNodeY(first);
+  const secondY = getNetworkNodeY(second);
+  const control = { x: (firstX + secondX) / 2, y: (firstY + secondY) / 2 - 58 - (index % 2) * 15 };
   const firstPigment = pigments[first.pigmentIndex];
   const secondPigment = pigments[second.pigmentIndex];
   const firstActive = first.state === "linked" || first.state === "attuned";
@@ -1081,10 +1308,14 @@ function drawChameleonLeg(attachX, walkCycle, phase, color) {
 function render(timestamp) {
   drawBackground(timestamp);
   if (scene.playing) {
-    updatePlayer(timestamp);
-    updateEnergySources();
-    updateThermophileNetwork();
-    updateAuxiliaryDoors(timestamp);
+    if (!scene.stageComplete) {
+      updatePlayer(timestamp);
+      updateEnergySources(timestamp);
+      updateThermophileNetwork();
+      updateAuxiliaryDoors(timestamp);
+    }
+    updateGuidedObjective();
+    drawPlatforms();
     drawEnergyEmbers(timestamp);
     drawAuxiliaryDoors(timestamp);
     drawThermophileNetwork(timestamp);
@@ -1143,15 +1374,22 @@ function startExpedition() {
   const level = levels[scene.selectedLevel];
   const player = scene.player;
   scene.playing = true;
-  player.x = scene.width * 0.72;
+  setupThermophileNetwork();
+  if (scene.guidedStage) {
+    player.pigmentIndex = 0;
+    player.hue = pigments[0].hue;
+  }
+  player.x = scene.guidedStage ? getSceneX(0.12) : scene.width * 0.72;
   player.y = 0;
   player.velocityY = 0;
   player.grounded = true;
+  player.platformIndex = null;
   player.lastUpdate = 0;
   player.walkCycle = 0;
-  setupThermophileNetwork();
   updatePigmentReadout();
   setPlayerState("idle");
+  updateGuidedObjective();
+  gameModeLabel.textContent = scene.guidedStage ? "LEVEL 01 · GUIDED STAGE" : "EXPEDITION STARTED";
   activeLevelName.textContent = level.name;
   menuScreen.hidden = true;
   gameScreen.hidden = false;
