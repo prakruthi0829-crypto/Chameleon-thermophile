@@ -11,6 +11,10 @@ const levelNumber = document.querySelector("#level-number");
 const activeLevelName = document.querySelector("#active-level-name");
 const gameModeLabel = document.querySelector("#game-mode-label");
 const gameStatusCopy = document.querySelector("#game-status-copy");
+const gameFeedback = document.querySelector("#game-feedback");
+const levelProgressLabel = document.querySelector("#level-progress-label");
+const levelProgressMeter = document.querySelector("#level-progress-meter");
+const levelProgressFill = document.querySelector("#level-progress-fill");
 const instructionsDialog = document.querySelector("#instructions-dialog");
 const soundToggle = document.querySelector("#sound-toggle");
 const soundLabel = document.querySelector("#sound-label");
@@ -21,6 +25,11 @@ const jumpButton = document.querySelector("#jump-button");
 const pigmentName = document.querySelector("#pigment-name");
 const pigmentSwatch = document.querySelector("#pigment-swatch");
 const emberEnergyLabel = document.querySelector("#ember-energy");
+const collectedEmberLabel = document.querySelector("#collected-embers");
+const healthReadout = document.querySelector("#health-readout");
+const healthStatus = document.querySelector("#health-status");
+const healthMeter = document.querySelector("#health-meter");
+const healthMeterFill = document.querySelector("#health-meter-fill");
 const networkProgress = document.querySelector("#network-progress");
 const networkStateLabel = document.querySelector("#network-state");
 const doorStatus = document.querySelector("#door-status");
@@ -59,6 +68,10 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
 || !gameModeLabel
   || !gameStatusCopy
+|| !gameFeedback
+|| !levelProgressLabel
+|| !levelProgressMeter
+|| !levelProgressFill
   || !(instructionsDialog instanceof HTMLDialogElement)
   || !(soundToggle instanceof HTMLButtonElement)
   || !(volumeControl instanceof HTMLInputElement)
@@ -68,6 +81,11 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !pigmentName
   || !pigmentSwatch
   || !emberEnergyLabel
+  || !collectedEmberLabel
+  || !healthReadout
+  || !healthStatus
+  || !healthMeter
+  || !healthMeterFill
   || !networkProgress
   || !networkStateLabel
   || !doorStatus
@@ -171,7 +189,7 @@ const predatorMessages = {
   camouflaged: "Glacial pigment blends into the canopy and calms the eyes.",
   watching: "The eyes are watching. Shift to Glacial or move farther away.",
   alert: "Detection is rising. Glacial camouflage or distance will calm the eyes.",
-  spotted: "Spotted! There is no penalty in Level 1; shift to Glacial or move away.",
+  spotted: "Spotted! Level 1 is forgiving, but repeated catches cost health. Shift to Glacial or move away.",
   settling: "The eyes are losing track of Sol.",
 };
 
@@ -198,6 +216,9 @@ const scene = {
   selectedLevel: "canopy",
   guidedStage: false,
   stageComplete: false,
+  stageFailed: false,
+  restartAt: 0,
+  feedbackUntil: 0,
   score: {
     total: 0,
     embers: 0,
@@ -246,6 +267,8 @@ const scene = {
     hue: pigments[0].hue,
     pigmentIndex: 0,
     emberEnergy: 0,
+    health: 100,
+    healthCooldownUntil: 0,
     heat: 0,
     heatLastUpdate: 0,
     heatCooldownUntil: 0,
@@ -664,7 +687,7 @@ function updateCrumblingPlatforms(timestamp) {
 }
 
 function updateThermalHazards(timestamp) {
-  if (scene.selectedLevel !== "ember") {
+  if (scene.selectedLevel !== "ember" || scene.stageFailed) {
     return;
   }
 
@@ -683,13 +706,14 @@ function updateThermalHazards(timestamp) {
   if (player.heat >= 100 && timestamp >= player.heatCooldownUntil) {
     player.emberEnergy = Math.max(0, player.emberEnergy - 1);
     updateEmberReadout();
+    damagePlayer(25, timestamp, "Thermal flare! Sol takes 25 damage and may lose an ember.");
     player.grounded = false;
     player.platformIndex = null;
     player.velocityY = -360;
     player.heat = 42;
     player.heatCooldownUntil = timestamp + 1400;
     player.heatMessageUntil = timestamp + 900;
-    setPlayerState("jumping");
+    setPlayerState(scene.stageFailed ? "hurt" : "jumping");
     playTone(310);
   }
 
@@ -726,7 +750,7 @@ function setPlayerState(state) {
 
 function jumpPlayer() {
   const player = scene.player;
-  if (!scene.playing || !player.grounded) {
+  if (!scene.playing || scene.stageFailed || !player.grounded) {
     return;
   }
   player.grounded = false;
@@ -740,6 +764,9 @@ function jumpPlayer() {
 }
 
 function shiftPlayerColor() {
+  if (!scene.playing || scene.stageFailed) {
+    return;
+  }
   scene.player.pigmentIndex = (scene.player.pigmentIndex + 1) % pigments.length;
   updatePigmentReadout();
   playTone(460 + scene.player.pigmentIndex * 90);
@@ -755,6 +782,10 @@ function updatePigmentReadout() {
 function setupThermophileNetwork() {
   scene.guidedStage = scene.selectedLevel === "canopy";
   scene.stageComplete = false;
+  scene.stageFailed = false;
+  scene.restartAt = 0;
+  scene.feedbackUntil = 0;
+  gameFeedback.hidden = true;
   scene.score = { total: 0, embers: 0, nodes: 0, exit: 0, bonus: 0 };
   scoreReadout.hidden = false;
   stageVictory.hidden = true;
@@ -811,6 +842,9 @@ function setupThermophileNetwork() {
   scene.player.heatLastUpdate = performance.now();
   scene.player.heatCooldownUntil = 0;
   scene.player.heatMessageUntil = 0;
+  scene.player.health = 100;
+  scene.player.healthCooldownUntil = 0;
+  updateHealthReadout();
   scene.tutorial = {
     active: scene.guidedStage,
     step: 0,
@@ -897,7 +931,9 @@ function setupThermophileNetwork() {
   scene.player.emberEnergy = 0;
   setupEmberSources(scene.guidedStage, scene.selectedLevel === "ember");
   updateEmberReadout();
+  updateCollectedEmberReadout();
   updateDoorEnergyReadout();
+  updateLevelProgressReadout();
   updateGuidedObjective();
 }
 
@@ -1157,6 +1193,78 @@ function updateEmberReadout() {
   emberEnergyLabel.textContent = String(scene.player.emberEnergy);
 }
 
+function updateCollectedEmberReadout() {
+  const collected = scene.embers.filter((ember) => ember.collected).length;
+  collectedEmberLabel.textContent = `${collected} / ${scene.embers.length}`;
+}
+
+function updateHealthReadout() {
+  const health = Math.round(scene.player.health);
+  const state = health <= 30 ? "critical" : health <= 60 ? "warning" : "healthy";
+  healthReadout.dataset.state = state;
+  healthStatus.textContent = `${health}%`;
+  healthMeterFill.style.width = `${health}%`;
+  if (healthMeter.getAttribute("aria-valuenow") !== String(health)) {
+    healthMeter.setAttribute("aria-valuenow", String(health));
+  }
+}
+
+function updateLevelProgressReadout() {
+  const linkedNodes = scene.nodes.filter((node) => node.linked).length;
+  const openDoors = scene.doors.filter((door) => door.state === "open").length;
+  const total = scene.nodes.length + scene.doors.length + 1;
+  const progress = linkedNodes + openDoors + Number(scene.stageComplete);
+  const boundedProgress = Math.min(progress, total);
+  const label = `${boundedProgress} / ${total}`;
+  const width = `${total > 0 ? (boundedProgress / total) * 100 : 0}%`;
+  if (levelProgressLabel.textContent !== label) {
+    levelProgressLabel.textContent = label;
+  }
+  if (levelProgressFill.style.width !== width) {
+    levelProgressFill.style.width = width;
+  }
+  if (levelProgressMeter.getAttribute("aria-valuemax") !== String(total)) {
+    levelProgressMeter.setAttribute("aria-valuemax", String(total));
+  }
+  if (levelProgressMeter.getAttribute("aria-valuenow") !== String(boundedProgress)) {
+    levelProgressMeter.setAttribute("aria-valuenow", String(boundedProgress));
+  }
+}
+
+function showGameFeedback(message, kind, timestamp, duration = 1200) {
+  gameFeedback.textContent = message;
+  gameFeedback.dataset.kind = kind;
+  gameFeedback.hidden = false;
+  scene.feedbackUntil = timestamp + duration;
+}
+
+function damagePlayer(amount, timestamp, message) {
+  const player = scene.player;
+  if (scene.stageFailed || timestamp < player.healthCooldownUntil) {
+    return;
+  }
+
+  player.health = Math.max(0, player.health - amount);
+  player.healthCooldownUntil = timestamp + 450;
+  updateHealthReadout();
+  showGameFeedback(message, "damage", timestamp);
+
+  if (player.health === 0) {
+    scene.stageFailed = true;
+    scene.restartAt = timestamp + 2200;
+    gameStatusCopy.textContent = "Sol is exhausted. This level will restart shortly.";
+    showGameFeedback("Health depleted. Restarting the level…", "damage", timestamp, 2200);
+    setPlayerState("hurt");
+  }
+}
+
+function updateGameFeedback(timestamp) {
+  if (!scene.stageFailed && scene.feedbackUntil > 0 && timestamp >= scene.feedbackUntil) {
+    gameFeedback.hidden = true;
+    scene.feedbackUntil = 0;
+  }
+}
+
 function updateScoreReadout() {
   scoreTotal.textContent = String(scene.score.total);
   scoreEmbers.textContent = String(scene.score.embers);
@@ -1217,6 +1325,7 @@ function updateEnergySources(timestamp) {
     player.emberEnergy += 1;
     awardStageScore("embers", stageScoreAwards.ember);
     updateEmberReadout();
+    updateCollectedEmberReadout();
     playTone(650 + Math.min(player.emberEnergy, 4) * 55);
   }
 }
@@ -1377,27 +1486,35 @@ function updatePredatorThreat(timestamp) {
   }
 
   let nextState;
-  if (predator.advanced && timestamp < predator.spottedUntil) {
+  const spottedThreshold = predator.advanced ? predator.spottedThreshold : 100;
+  if (timestamp < predator.spottedUntil) {
     nextState = "spotted";
-  } else if (predator.advanced
-    && inRange
-    && predator.detection >= predator.spottedThreshold
+  } else if (inRange
+    && predator.detection >= spottedThreshold
     && timestamp >= predator.penaltyReadyAt) {
-    predator.spottedUntil = timestamp + 1100;
-    predator.penaltyReadyAt = timestamp + 3500;
-    predator.detection = predator.alertThreshold;
-    const pushDirection = player.x >= getSceneX(predator.position) ? 1 : -1;
-    const horizontalInset = 135 * scale;
-    player.x = Math.max(horizontalInset, Math.min(scene.width - horizontalInset, player.x + pushDirection * 46 * scale));
-    player.grounded = false;
-    player.platformIndex = null;
-    player.velocityY = -260;
-    if (player.emberEnergy > 0) {
-      player.emberEnergy -= 1;
-      updateEmberReadout();
+    if (predator.advanced) {
+      predator.spottedUntil = timestamp + 1100;
+      predator.penaltyReadyAt = timestamp + 3500;
+      predator.detection = predator.alertThreshold;
+      const pushDirection = player.x >= getSceneX(predator.position) ? 1 : -1;
+      const horizontalInset = 135 * scale;
+      player.x = Math.max(horizontalInset, Math.min(scene.width - horizontalInset, player.x + pushDirection * 46 * scale));
+      player.grounded = false;
+      player.platformIndex = null;
+      player.velocityY = -260;
+      if (player.emberEnergy > 0) {
+        player.emberEnergy -= 1;
+        updateEmberReadout();
+      }
+      setPlayerState("jumping");
+      damagePlayer(30, timestamp, "Predator strike! Sol takes 30 damage and may lose a carried ember.");
+      playTone(235);
+    } else {
+      predator.spottedUntil = timestamp + 900;
+      predator.penaltyReadyAt = timestamp + 6000;
+      predator.detection = 72;
+      damagePlayer(10, timestamp, "The canopy eyes caught Sol. Minor health lost; Glacial can hide you again.");
     }
-    setPlayerState("jumping");
-    playTone(235);
     nextState = "spotted";
   } else if (inRange && camouflaged && (!predator.advanced || predator.detection < predator.alertThreshold)) {
     nextState = "camouflaged";
@@ -1437,7 +1554,7 @@ function isPlayerAtExitDoor(player, door) {
 }
 
 function completeStage() {
-  if (scene.stageComplete) {
+  if (scene.stageComplete || scene.stageFailed) {
     return;
   }
   scene.stageComplete = true;
@@ -1458,7 +1575,7 @@ function completeStage() {
 }
 
 function updateGuidedObjective() {
-  if (!scene.guidedStage) {
+  if (!scene.guidedStage || scene.stageFailed) {
     return;
   }
 
@@ -1541,7 +1658,7 @@ function updateGuidedObjective() {
 }
 
 function updateStandardStageProgression() {
-  if (scene.guidedStage || scene.stageComplete) {
+  if (scene.guidedStage || scene.stageComplete || scene.stageFailed) {
     return;
   }
 
@@ -2044,7 +2161,11 @@ function drawChameleonLeg(attachX, walkCycle, phase, color) {
 function render(timestamp) {
   drawBackground(timestamp);
   if (scene.playing) {
-    if (!scene.stageComplete) {
+    if (scene.stageFailed) {
+      if (timestamp >= scene.restartAt) {
+        startExpedition();
+      }
+    } else if (!scene.stageComplete) {
       updatePlayer(timestamp);
       updateEnergySources(timestamp);
       updateThermophileNetwork();
@@ -2054,6 +2175,8 @@ function render(timestamp) {
     }
     updateStandardStageProgression();
     updateGuidedObjective();
+    updateLevelProgressReadout();
+    updateGameFeedback(timestamp);
     drawPlatforms(timestamp);
     drawPredatorEyes(timestamp);
     drawEnergyEmbers(timestamp);

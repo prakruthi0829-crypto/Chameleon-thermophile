@@ -919,6 +919,9 @@ h1 span {
   top: 11%;
   left: 0;
   width: min(100%, 405px);
+  max-height: calc(100vh - 8rem);
+  max-height: calc(100svh - 8rem);
+  overflow-y: auto;
   padding: 2rem;
   border: 1px solid rgb(219 234 214 / 16%);
   border-radius: 8px;
@@ -926,6 +929,9 @@ h1 span {
   box-shadow: 0 25px 100px rgb(0 0 0 / 35%);
   backdrop-filter: blur(12px);
   animation: copy-enter 400ms ease both;
+  overscroll-behavior: contain;
+  scrollbar-color: rgb(183 220 141 / 35%) transparent;
+  scrollbar-width: thin;
 }
 
 .game-panel h2 {
@@ -939,6 +945,100 @@ h1 span {
 
 .game-panel h2 span {
   color: var(--mint);
+}
+
+.level-progress-readout,
+.health-readout {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgb(219 234 214 / 12%);
+  border-radius: 4px;
+  background: rgb(7 17 13 / 32%);
+}
+
+.hud-meter-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #aab8ac;
+  font-size: 0.51rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.hud-meter-heading strong {
+  color: #e4efdf;
+  font-family: var(--display);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+}
+
+.level-progress-meter,
+.health-meter {
+  height: 5px;
+  margin-top: 0.45rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(219 234 214 / 12%);
+}
+
+.level-progress-meter span,
+.health-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 180ms ease, background-color 180ms ease;
+}
+
+.level-progress-meter span {
+  background: linear-gradient(90deg, #6ce7d1, #b7dc8d);
+  box-shadow: 0 0 10px rgb(108 231 209 / 45%);
+}
+
+.health-readout[data-state="healthy"] .health-meter span {
+  background: linear-gradient(90deg, #6ce7d1, #b7dc8d);
+}
+
+.health-readout[data-state="warning"] .health-meter span {
+  background: linear-gradient(90deg, #f5cf7a, #ffad70);
+}
+
+.health-readout[data-state="critical"] {
+  border-color: rgb(255 140 112 / 54%);
+  box-shadow: 0 0 14px rgb(255 92 70 / 12%);
+}
+
+.health-readout[data-state="critical"] .hud-meter-heading strong {
+  color: #ff8c70;
+}
+
+.health-readout[data-state="critical"] .health-meter span {
+  background: #ff8c70;
+}
+
+.game-feedback {
+  margin: 0.55rem 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgb(255 140 112 / 45%);
+  border-left: 2px solid #ff8c70;
+  border-radius: 4px;
+  background: rgb(92 28 24 / 42%);
+  color: #ffd2c5;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.game-feedback[data-kind="success"] {
+  border-color: rgb(183 220 141 / 45%);
+  border-left-color: var(--mint);
+  background: rgb(41 70 60 / 45%);
+  color: #d7ed9f;
+}
+
+.game-feedback[hidden] {
+  display: none;
 }
 
 .stage-guide {
@@ -1273,6 +1373,25 @@ kbd {
   font-family: var(--display);
   font-size: 0.7rem;
   text-align: center;
+}
+
+.collected-ember-readout {
+  display: flex;
+  min-height: 25px;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 0.35rem;
+  color: #829287;
+  font-size: 0.51rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.collected-ember-readout strong {
+  color: #ffc391;
+  font-family: var(--display);
+  font-size: 0.63rem;
+  letter-spacing: 0.05em;
 }
 
 .score-readout {
@@ -1774,6 +1893,7 @@ kbd {
   .game-panel {
     top: 4%;
     width: 100%;
+    max-height: 92%;
     padding: 1.4rem;
   }
 

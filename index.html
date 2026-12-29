@@ -129,6 +129,12 @@
         <div class="game-panel">
           <div class="eyebrow"><span class="eyebrow-line"></span> <span id="game-mode-label">EXPEDITION STARTED</span></div>
           <h2 id="game-status-title">Welcome to<br><span id="active-level-name">Verdant Canopy</span></h2>
+          <div class="level-progress-readout">
+            <div class="hud-meter-heading"><span>LEVEL PROGRESS</span><strong id="level-progress-label">0 / 4</strong></div>
+            <div class="level-progress-meter" id="level-progress-meter" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0">
+              <span id="level-progress-fill"></span>
+            </div>
+          </div>
           <div class="stage-guide" id="stage-guide" hidden aria-live="polite">
             <span class="guide-step" id="guide-step">01</span>
             <div>
@@ -151,10 +157,17 @@
             <p>100 per ember, 250 per node, 500 for the exit, plus 50 per spare charge.</p>
           </section>
           <p id="game-status-copy">Collect embers, match the network’s pigment, and approach its nodes to transfer energy.</p>
+          <div class="game-feedback" id="game-feedback" role="status" aria-live="assertive" hidden></div>
           <div class="player-readout" aria-live="polite">
             <span>PLAYER STATE</span>
             <strong id="player-state">IDLE</strong>
           </div>
+          <section class="health-readout" id="health-readout" data-state="healthy" aria-label="Player health">
+            <div class="hud-meter-heading"><span>PLAYER HEALTH</span><strong id="health-status">100%</strong></div>
+            <div class="health-meter" id="health-meter" role="progressbar" aria-label="Player health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <span id="health-meter-fill"></span>
+            </div>
+          </section>
           <div class="pigment-readout">
             <span>PIGMENT</span>
             <span class="pigment-swatch" id="pigment-swatch" aria-hidden="true"></span>
@@ -162,8 +175,12 @@
           </div>
           <div class="ember-readout" aria-live="polite">
             <span class="ember-icon" aria-hidden="true">✦</span>
-            <span>EMBER ENERGY</span>
+            <span>CARRIED ENERGY</span>
             <strong id="ember-energy">0</strong>
+          </div>
+          <div class="collected-ember-readout" aria-live="polite">
+            <span>COLLECTED EMBERS</span>
+            <strong id="collected-embers">0 / 0</strong>
           </div>
           <div class="score-readout" id="score-readout" hidden>
             <span>STAGE SCORE</span>
@@ -245,7 +262,7 @@
         <li><span>01</span><div><strong>Choose a habitat</strong><p>Pick a destination to set the scene for your expedition.</p></div></li>
         <li><span>02</span><div><strong>Move and jump</strong><p>Use A/D, arrow keys, or hold the on-screen arrows. Press Space/↑ or click jump.</p></div></li>
         <li><span>03</span><div><strong>Power both targets</strong><p>Deliver two matching ember charges to each gate’s nodes. In Emberstone Ridge, West Gate needs Glacial and East Gate needs Ember.</p></div></li>
-        <li><span>04</span><div><strong>Evade the predator eyes</strong><p>Level 1 is forgiving. In later levels, Glacial slows detection, but moving can still reveal Sol; a catch causes knockback and may cost one carried ember.</p></div></li>
+        <li><span>04</span><div><strong>Protect Sol’s health</strong><p>Level 1 catches are mild; later predators hit harder, and thermal flares also hurt. Glacial helps, but movement can reveal Sol. At zero health, the level restarts.</p></div></li>
         <li><span>05</span><div><strong>Watch the unstable tiles</strong><p>In Emberstone Ridge, two cracked lower tiles crumble two seconds after landing. Keep moving, and use Glacial to cross hot upper platforms.</p></div></li>
       </ol>
       <button class="play-button dialog-play" id="dialog-play" type="button"><span>GOT IT</span><span class="play-arrow" aria-hidden="true">→</span></button>
