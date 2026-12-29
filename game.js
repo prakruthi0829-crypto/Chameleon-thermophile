@@ -21,6 +21,7 @@ const pigmentSwatch = document.querySelector("#pigment-swatch");
 const emberEnergyLabel = document.querySelector("#ember-energy");
 const networkProgress = document.querySelector("#network-progress");
 const networkStateLabel = document.querySelector("#network-state");
+const doorStatus = document.querySelector("#door-status");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
@@ -34,7 +35,8 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !pigmentSwatch
   || !emberEnergyLabel
   || !networkProgress
-  || !networkStateLabel) {
+  || !networkStateLabel
+  || !doorStatus) {
   throw new Error("The game menu could not be initialized.");
 }
 
@@ -58,6 +60,7 @@ const scene = {
   selectedLevel: "canopy",
   nodes: [],
   embers: [],
+  doors: [],
   networkState: "dormant",
   particles: Array.from({ length: 58 }, () => ({
     x: Math.random(),
@@ -432,6 +435,12 @@ function setupThermophileNetwork() {
     linked: false,
     state: "dormant",
   }));
+  scene.doors = [
+    { position: 0, nodeIndices: [0, 1], state: "sealed", progress: 0, activationTime: 0 },
+    { position: 1, nodeIndices: [2, 3], state: "sealed", progress: 0, activationTime: 0 },
+  ];
+  doorStatus.textContent = `0 / ${scene.doors.length} SEALED`;
+  doorStatus.dataset.state = "sealed";
   scene.networkState = "dormant";
   networkProgress.textContent = `0 / ${scene.nodes.length} LINKED`;
   networkStateLabel.textContent = "DORMANT";
@@ -536,6 +545,46 @@ function updateThermophileNetwork() {
   }
 }
 
+function updateAuxiliaryDoors(timestamp) {
+  for (const door of scene.doors) {
+    const networkPowered = door.nodeIndices.every((nodeIndex) => scene.nodes[nodeIndex].linked);
+    if (door.state === "sealed" && networkPowered) {
+      door.state = reducedMotion.matches ? "open" : "opening";
+      door.activationTime = timestamp;
+      playTone(970);
+    }
+
+    if (door.state === "opening") {
+      door.progress = Math.min((timestamp - door.activationTime) / 850, 1);
+      if (door.progress >= 1) {
+        door.state = "open";
+      }
+    } else if (door.state === "open") {
+      door.progress = 1;
+    }
+  }
+
+  const openCount = scene.doors.filter((door) => door.state === "open").length;
+  const openingCount = scene.doors.filter((door) => door.state === "opening").length;
+  let state = "sealed";
+  let label = `0 / ${scene.doors.length} SEALED`;
+  if (openingCount > 0) {
+    state = "opening";
+    label = `${openCount + openingCount} / ${scene.doors.length} OPENING`;
+  } else if (openCount === scene.doors.length) {
+    state = "open";
+    label = `${openCount} / ${scene.doors.length} OPEN`;
+  } else if (openCount > 0) {
+    state = "partial";
+    label = `${openCount} / ${scene.doors.length} OPEN`;
+  }
+
+  if (doorStatus.dataset.state !== state || doorStatus.textContent !== label) {
+    doorStatus.dataset.state = state;
+    doorStatus.textContent = label;
+  }
+}
+
 function drawEnergyEmbers(timestamp) {
   const groundY = scene.height * 0.78;
   const time = reducedMotion.matches ? 0 : timestamp / 1000;
@@ -579,6 +628,12 @@ function drawThermophileNetwork(timestamp) {
   const time = reducedMotion.matches ? 0 : timestamp / 1000;
 
   context.save();
+  for (const door of scene.doors) {
+    for (const nodeIndex of door.nodeIndices) {
+      drawDoorVine(door, scene.nodes[nodeIndex], nodeIndex, groundY, time);
+    }
+  }
+
   for (let index = 0; index < scene.nodes.length - 1; index += 1) {
     drawNetworkVine(scene.nodes[index], scene.nodes[index + 1], index, groundY, time);
   }
@@ -639,6 +694,149 @@ function drawThermophileNetwork(timestamp) {
     }
   });
   context.restore();
+}
+
+function drawDoorVine(door, node, index, groundY, time) {
+  const nodeX = getNetworkNodeX(node);
+  const doorX = getSceneX(door.position);
+  const doorY = groundY - 105;
+  const pigment = pigments[node.pigmentIndex];
+  const active = node.linked;
+  const controlX = (nodeX + doorX) / 2;
+  const controlY = groundY - 135 - (index % 2) * 12;
+
+  context.beginPath();
+  context.moveTo(nodeX, groundY - 47);
+  context.quadraticCurveTo(controlX, controlY, doorX, doorY);
+  context.lineWidth = 5;
+  context.lineCap = "round";
+  context.strokeStyle = "#132723";
+  context.stroke();
+  context.beginPath();
+  context.moveTo(nodeX, groundY - 47);
+  context.quadraticCurveTo(controlX, controlY, doorX, doorY);
+  context.lineWidth = active ? 2.8 : 1.5;
+  context.strokeStyle = `${pigment.color}${active ? "d0" : "38"}`;
+  context.shadowColor = pigment.color;
+  context.shadowBlur = active ? 11 : 0;
+  context.stroke();
+  context.shadowBlur = 0;
+
+  if (active) {
+    const point = getQuadraticPoint(nodeX, groundY - 47, controlX, controlY, doorX, doorY, (time * 0.28 + index * 0.22) % 1);
+    context.fillStyle = pigment.color;
+    context.shadowColor = pigment.color;
+    context.shadowBlur = 9;
+    context.beginPath();
+    context.arc(point.x, point.y, 2.6, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
+  }
+}
+
+function drawAuxiliaryDoors(timestamp) {
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const groundY = scene.height * 0.78;
+
+  for (const door of scene.doors) {
+    const x = getSceneX(door.position);
+    const width = 78 * scale;
+    const height = 138 * scale;
+    const bottom = groundY - 5;
+    const top = bottom - height;
+    const firstColor = pigments[scene.nodes[door.nodeIndices[0]].pigmentIndex].color;
+    const secondColor = pigments[scene.nodes[door.nodeIndices[1]].pigmentIndex].color;
+    const powered = door.nodeIndices.some((nodeIndex) => scene.nodes[nodeIndex].linked);
+    const opening = 1 - (1 - door.progress) ** 3;
+    const frame = context.createLinearGradient(x - width / 2, top, x + width / 2, bottom);
+    frame.addColorStop(0, powered ? firstColor : "#3e5b50");
+    frame.addColorStop(1, powered ? secondColor : "#263b35");
+
+    context.save();
+    context.shadowColor = powered ? firstColor : "#12211d";
+    context.shadowBlur = powered ? 19 : 6;
+    drawDoorArch(x, top, bottom, width);
+    context.fillStyle = "#14231f";
+    context.fill();
+    context.lineWidth = 5 * scale;
+    context.strokeStyle = frame;
+    context.stroke();
+    context.shadowBlur = 0;
+
+    context.save();
+    drawDoorArch(x, top + 5 * scale, bottom - 4 * scale, width - 10 * scale);
+    context.clip();
+    const portal = context.createLinearGradient(x, top, x, bottom);
+    portal.addColorStop(0, "#111c20");
+    portal.addColorStop(0.55, powered ? `${firstColor}2b` : "#1a2825");
+    portal.addColorStop(1, "#07110f");
+    context.fillStyle = portal;
+    context.fillRect(x - width / 2, top, width, height);
+
+    if (opening > 0) {
+      const portalGlow = context.createRadialGradient(x, top + height * 0.57, 0, x, top + height * 0.57, width * 0.8);
+      portalGlow.addColorStop(0, `${secondColor}${Math.round(opening * 95).toString(16).padStart(2, "0")}`);
+      portalGlow.addColorStop(1, `${firstColor}00`);
+      context.fillStyle = portalGlow;
+      context.fillRect(x - width / 2, top, width, height);
+    }
+
+    const panelWidth = width / 2 - 3 * scale;
+    const panelOffset = opening * panelWidth;
+    const panelGradient = context.createLinearGradient(x - width / 2, 0, x + width / 2, 0);
+    panelGradient.addColorStop(0, `${firstColor}9c`);
+    panelGradient.addColorStop(1, `${secondColor}9c`);
+    context.fillStyle = panelGradient;
+    context.fillRect(x - width / 2 + 5 * scale - panelOffset, top + 5 * scale, panelWidth, height - 10 * scale);
+    context.fillRect(x + 1 * scale + panelOffset, top + 5 * scale, panelWidth, height - 10 * scale);
+    context.restore();
+
+    drawDoorArch(x, top, bottom, width);
+    context.lineWidth = 2 * scale;
+    context.strokeStyle = powered ? "#dff9d1" : "rgb(169 204 181 / 48%)";
+    context.stroke();
+    context.fillStyle = powered ? secondColor : "#70887a";
+    for (const side of [-1, 1]) {
+      context.beginPath();
+      context.arc(x + side * width * 0.39, top + height * 0.48, 2.5 * scale, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+
+    const elapsed = timestamp - door.activationTime;
+    if (door.state !== "sealed" && elapsed >= 0 && elapsed < 1000 && !reducedMotion.matches) {
+      const effectProgress = elapsed / 1000;
+      context.save();
+      context.globalAlpha = 1 - effectProgress;
+      context.strokeStyle = firstColor;
+      context.shadowColor = firstColor;
+      context.shadowBlur = 16;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(x, top + height * 0.55, (12 + effectProgress * 54) * scale, 0, Math.PI * 2);
+      context.stroke();
+      for (let spark = 0; spark < 8; spark += 1) {
+        const angle = (spark / 8) * Math.PI * 2;
+        const distance = (20 + effectProgress * 42) * scale;
+        context.fillStyle = spark % 2 === 0 ? firstColor : secondColor;
+        context.beginPath();
+        context.arc(x + Math.cos(angle) * distance, top + height * 0.55 + Math.sin(angle) * distance, 2 * scale, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+    }
+  }
+}
+
+function drawDoorArch(x, top, bottom, width) {
+  const halfWidth = width / 2;
+  context.beginPath();
+  context.moveTo(x - halfWidth, bottom);
+  context.lineTo(x - halfWidth, top + halfWidth);
+  context.quadraticCurveTo(x - halfWidth, top, x, top);
+  context.quadraticCurveTo(x + halfWidth, top, x + halfWidth, top + halfWidth);
+  context.lineTo(x + halfWidth, bottom);
+  context.closePath();
 }
 
 function drawNetworkVine(first, second, index, groundY, time) {
@@ -852,7 +1050,9 @@ function render(timestamp) {
     updatePlayer(timestamp);
     updateEnergySources();
     updateThermophileNetwork();
+    updateAuxiliaryDoors(timestamp);
     drawEnergyEmbers(timestamp);
+    drawAuxiliaryDoors(timestamp);
     drawThermophileNetwork(timestamp);
     drawChameleon(timestamp);
   }

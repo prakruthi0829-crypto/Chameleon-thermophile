@@ -1042,6 +1042,36 @@ kbd {
   color: #ffc391;
 }
 
+.door-readout {
+  display: flex;
+  min-height: 27px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.8rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgb(219 234 214 / 9%);
+  color: #829287;
+  font-size: 0.53rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.door-readout strong {
+  color: #9aa99b;
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
+}
+
+.door-readout strong[data-state="opening"],
+.door-readout strong[data-state="partial"] {
+  color: #ffc391;
+}
+
+.door-readout strong[data-state="open"] {
+  color: #b7dc8d;
+  text-shadow: 0 0 10px rgb(183 220 141 / 42%);
+}
+
 .game-actions {
   display: flex;
   flex-wrap: wrap;

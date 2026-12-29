@@ -128,7 +128,7 @@
         <div class="game-panel">
           <div class="eyebrow"><span class="eyebrow-line"></span> EXPEDITION STARTED</div>
           <h2 id="game-status-title">Welcome to<br><span id="active-level-name">Verdant Canopy</span></h2>
-          <p>Collect ember sparks for energy. Match Sol’s pigment, then move close to a node to spend one charge and link it.</p>
+          <p>Collect ember sparks for energy. Match Sol’s pigment, then approach a node to spend one charge. Power each connected pair to open its auxiliary door.</p>
           <div class="player-readout" aria-live="polite">
             <span>PLAYER STATE</span>
             <strong id="player-state">IDLE</strong>
@@ -147,6 +147,10 @@
             <span>THERMOPHILE NETWORK</span>
             <strong id="network-progress">0 / 4 LINKED</strong>
             <span class="network-state" id="network-state" data-state="dormant">DORMANT</span>
+          </div>
+          <div class="door-readout" aria-live="polite">
+            <span>AUXILIARY DOORS</span>
+            <strong id="door-status" data-state="sealed">0 / 2 SEALED</strong>
           </div>
           <div class="game-actions">
             <button class="color-shift-button" id="color-shift-button" type="button">
@@ -179,7 +183,7 @@
       <ol class="instruction-list">
         <li><span>01</span><div><strong>Choose a habitat</strong><p>Pick a destination to set the scene for your expedition.</p></div></li>
         <li><span>02</span><div><strong>Move and jump</strong><p>Use A/D, arrow keys, or hold the on-screen arrows. Press Space/↑ or click jump.</p></div></li>
-        <li><span>03</span><div><strong>Power the network</strong><p>Collect ember sparks, match a node’s color, then move close to transfer one charge and link it.</p></div></li>
+        <li><span>03</span><div><strong>Power the network</strong><p>Match and charge connected nodes. Their auxiliary doors open once each network pair has enough energy.</p></div></li>
       </ol>
       <button class="play-button dialog-play" id="dialog-play" type="button"><span>GOT IT</span><span class="play-arrow" aria-hidden="true">→</span></button>
     </dialog>
