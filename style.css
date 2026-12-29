@@ -1395,17 +1395,17 @@ kbd {
 }
 
 .door-requirement {
-  display: flex;
-  min-height: 23px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.3rem 0.6rem;
   color: #9aa99b;
   font-size: 0.48rem;
   font-weight: 700;
   letter-spacing: 0.1em;
 }
 
-.door-requirement span {
+.door-requirement > span {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -1425,6 +1425,22 @@ kbd {
   font-family: var(--display);
   font-size: 0.6rem;
   letter-spacing: 0.06em;
+}
+
+.door-energy-meter {
+  grid-column: 1 / -1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(219 234 214 / 12%);
+}
+
+.door-energy-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 180ms ease;
 }
 
 .game-actions {

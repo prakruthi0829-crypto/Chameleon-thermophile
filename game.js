@@ -27,6 +27,8 @@ const doorStatus = document.querySelector("#door-status");
 const doorRows = [document.querySelector("#door-row-one"), document.querySelector("#door-row-two")];
 const doorNames = [document.querySelector("#door-name-one"), document.querySelector("#door-name-two")];
 const doorEnergyLabels = [document.querySelector("#door-energy-one"), document.querySelector("#door-energy-two")];
+const doorEnergyMeters = [document.querySelector("#door-meter-one"), document.querySelector("#door-meter-two")];
+const doorEnergyMeterFills = [document.querySelector("#door-meter-fill-one"), document.querySelector("#door-meter-fill-two")];
 const doorPigmentSwatches = [document.querySelector("#door-pigment-one"), document.querySelector("#door-pigment-two")];
 const predatorReadout = document.querySelector("#predator-readout");
 const predatorStatus = document.querySelector("#predator-status");
@@ -72,6 +74,8 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || doorRows.some((row) => !row)
   || doorNames.some((label) => !label)
   || doorEnergyLabels.some((label) => !label)
+  || doorEnergyMeters.some((meter) => !meter)
+  || doorEnergyMeterFills.some((fill) => !fill)
   || doorPigmentSwatches.some((swatch) => !swatch)
   || !predatorReadout
   || !predatorStatus
@@ -1054,11 +1058,19 @@ function awardStageScore(category, points) {
 function updateDoorEnergyReadout() {
   scene.doors.forEach((door, index) => {
     const pigment = pigments[door.pigmentIndex];
+    const energy = Math.min(door.energy, door.energyRequired);
+    const progress = door.energyRequired > 0 ? (energy / door.energyRequired) * 100 : 0;
     doorRows[index].hidden = false;
     doorNames[index].textContent = `${door.name.toUpperCase()} · ${pigment.name.toUpperCase()}`;
-    doorEnergyLabels[index].textContent = `${door.energy} / ${door.energyRequired}`;
+    doorEnergyLabels[index].textContent = `${energy} / ${door.energyRequired}`;
     doorPigmentSwatches[index].style.backgroundColor = pigment.color;
     doorPigmentSwatches[index].style.boxShadow = `0 0 8px ${pigment.color}`;
+    doorEnergyMeters[index].setAttribute("aria-label", `${door.name} energy`);
+    doorEnergyMeters[index].setAttribute("aria-valuemax", String(door.energyRequired));
+    doorEnergyMeters[index].setAttribute("aria-valuenow", String(energy));
+    doorEnergyMeterFills[index].style.width = `${progress}%`;
+    doorEnergyMeterFills[index].style.backgroundColor = pigment.color;
+    doorEnergyMeterFills[index].style.boxShadow = `0 0 8px ${pigment.color}`;
   });
   doorRows.slice(scene.doors.length).forEach((row) => {
     row.hidden = true;
@@ -1361,11 +1373,16 @@ function updateStandardStageProgression() {
       completeStage();
     }
   } else if (scene.doors.some((door) => door.state === "open")) {
-    gameStatusCopy.textContent = "One gate is open. Charge the other network, then reach the East Gate.";
+    const nextDoor = scene.doors.find((door) => door.state !== "open");
+    if (nextDoor) {
+      const remaining = Math.max(0, nextDoor.energyRequired - nextDoor.energy);
+      const pigment = pigments[nextDoor.pigmentIndex].name;
+      gameStatusCopy.textContent = `${nextDoor.name} still needs ${remaining} ${pigment} ${remaining === 1 ? "charge" : "charges"}.`;
+    }
   } else if (scene.selectedLevel === "ember" && scene.player.heat >= 70) {
     gameStatusCopy.textContent = "Heat is building. Jump clear or shift to Glacial before the platform flares.";
   } else if (scene.selectedLevel === "ember") {
-    gameStatusCopy.textContent = "Use Glacial on hot upper platforms; use the cool lower lane to prepare quick Ember-node transfers.";
+    gameStatusCopy.textContent = "Power both targets: transfer 2 Glacial charges to West Gate and 2 Ember charges to East Gate across the split lanes.";
   } else {
     gameStatusCopy.textContent = "Collect ember charges, match each network’s pigment, and power both gates.";
   }
