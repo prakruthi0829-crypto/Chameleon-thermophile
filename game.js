@@ -325,29 +325,26 @@ function updatePlayer(timestamp) {
   const direction = Number(pressedKeys.has("arrowright") || pressedKeys.has("d") || touchDirections.has(1))
     - Number(pressedKeys.has("arrowleft") || pressedKeys.has("a") || touchDirections.has(-1));
   const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
-  const margin = 135 * scale;
   const time = timestamp / 1000;
 
   player.lastUpdate = timestamp;
-  player.x += direction * 235 * deltaTime;
-  player.x = Math.max(margin, Math.min(scene.width - margin, player.x));
+  const previousX = player.x;
+  const nextX = player.x + direction * 235 * deltaTime;
+  let nextY = player.y;
+
+  if (!player.grounded) {
+    nextY += player.velocityY * deltaTime;
+    player.velocityY += 1320 * deltaTime;
+  }
+
+  resolvePlayerCollisions(player, nextX, nextY, scale);
   if (direction !== 0) {
     player.facing = direction;
   }
 
   if (!player.grounded) {
-    player.y += player.velocityY * deltaTime;
-    player.velocityY += 1320 * deltaTime;
-    if (player.y >= 0) {
-      player.y = 0;
-      player.velocityY = 0;
-      player.grounded = true;
-    }
-  }
-
-  if (!player.grounded) {
     setPlayerState("jumping");
-  } else if (direction !== 0) {
+  } else if (direction !== 0 && player.x !== previousX) {
     player.walkCycle += deltaTime * 11;
     setPlayerState("walking");
   } else {
@@ -357,6 +354,21 @@ function updatePlayer(timestamp) {
   const hueDifference = ((player.targetHueOffset - player.hueOffset + 540) % 360) - 180;
   player.hueOffset = (player.hueOffset + hueDifference * Math.min(deltaTime * 4, 1) + 360) % 360;
   player.hue = (time * 24 + player.hueOffset) % 360;
+}
+
+function resolvePlayerCollisions(player, nextX, nextY, scale) {
+  const horizontalInset = 135 * scale;
+  player.x = Math.max(horizontalInset, Math.min(scene.width - horizontalInset, nextX));
+
+  if (nextY >= 0 && player.velocityY >= 0) {
+    player.y = 0;
+    player.velocityY = 0;
+    player.grounded = true;
+    return;
+  }
+
+  player.y = nextY;
+  player.grounded = false;
 }
 
 function setPlayerState(state) {
