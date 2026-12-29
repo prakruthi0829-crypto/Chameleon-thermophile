@@ -248,6 +248,8 @@ const scene = {
   platforms: [],
   extraVineLinks: [],
   networkState: "dormant",
+  effectParticles: [],
+  effectLastUpdate: 0,
   particles: Array.from({ length: 58 }, () => ({
     x: Math.random(),
     y: Math.random(),
@@ -275,6 +277,7 @@ const scene = {
     heatMessageUntil: 0,
     walkCycle: 0,
     lastUpdate: 0,
+    nextFootstepAt: 0,
     state: "idle",
   },
 };
@@ -282,6 +285,12 @@ const scene = {
 const pressedKeys = new Set();
 const touchDirections = new Set();
 let audioContext;
+let sfxMasterGain;
+let musicMasterGain;
+let audioResumePending = false;
+let jungleMusicTimer = null;
+let jungleMusicStep = 0;
+const jungleMusicNodes = [];
 let soundEnabled = true;
 let volume = Number(volumeControl.value) / 100;
 
@@ -606,6 +615,10 @@ function updatePlayer(timestamp) {
     setPlayerState("jumping");
   } else if (direction !== 0 && player.x !== previousX) {
     player.walkCycle += deltaTime * 11;
+    if (timestamp >= player.nextFootstepAt) {
+      playFootstepSound(player.platformIndex);
+      player.nextFootstepAt = timestamp + 310;
+    }
     if (scene.guidedStage && scene.tutorial.active) {
       scene.tutorial.moved = true;
     }
@@ -706,7 +719,7 @@ function updateThermalHazards(timestamp) {
   if (player.heat >= 100 && timestamp >= player.heatCooldownUntil) {
     player.emberEnergy = Math.max(0, player.emberEnergy - 1);
     updateEmberReadout();
-    damagePlayer(25, timestamp, "Thermal flare! Sol takes 25 damage and may lose an ember.");
+    damagePlayer(25, timestamp, "Thermal flare! Sol takes 25 damage and may lose an ember.", playHeatWarningSound);
     player.grounded = false;
     player.platformIndex = null;
     player.velocityY = -360;
@@ -714,7 +727,6 @@ function updateThermalHazards(timestamp) {
     player.heatCooldownUntil = timestamp + 1400;
     player.heatMessageUntil = timestamp + 900;
     setPlayerState(scene.stageFailed ? "hurt" : "jumping");
-    playTone(310);
   }
 
   const state = timestamp < player.heatMessageUntil
@@ -753,6 +765,10 @@ function jumpPlayer() {
   if (!scene.playing || scene.stageFailed || !player.grounded) {
     return;
   }
+  const supportY = player.platformIndex === null
+    ? scene.height * 0.78
+    : getPlatformBounds(scene.platforms[player.platformIndex]).top;
+  spawnParticleBurst(player.x, supportY - 2, "#d7ed9f", 7, 62);
   player.grounded = false;
   player.platformIndex = null;
   player.velocityY = -495;
@@ -760,7 +776,7 @@ function jumpPlayer() {
     scene.tutorial.jumped = true;
   }
   setPlayerState("jumping");
-  playTone(740);
+  playJumpSound();
 }
 
 function shiftPlayerColor() {
@@ -785,6 +801,8 @@ function setupThermophileNetwork() {
   scene.stageFailed = false;
   scene.restartAt = 0;
   scene.feedbackUntil = 0;
+  scene.effectParticles = [];
+  scene.effectLastUpdate = 0;
   gameFeedback.hidden = true;
   scene.score = { total: 0, embers: 0, nodes: 0, exit: 0, bonus: 0 };
   scoreReadout.hidden = false;
@@ -1238,7 +1256,7 @@ function showGameFeedback(message, kind, timestamp, duration = 1200) {
   scene.feedbackUntil = timestamp + duration;
 }
 
-function damagePlayer(amount, timestamp, message) {
+function damagePlayer(amount, timestamp, message, sound) {
   const player = scene.player;
   if (scene.stageFailed || timestamp < player.healthCooldownUntil) {
     return;
@@ -1248,6 +1266,8 @@ function damagePlayer(amount, timestamp, message) {
   player.healthCooldownUntil = timestamp + 450;
   updateHealthReadout();
   showGameFeedback(message, "damage", timestamp);
+  spawnParticleBurst(player.x, scene.height * 0.78 + player.y - 28, "#ff8c70", 9, 90);
+  sound();
 
   if (player.health === 0) {
     scene.stageFailed = true;
@@ -1326,7 +1346,8 @@ function updateEnergySources(timestamp) {
     awardStageScore("embers", stageScoreAwards.ember);
     updateEmberReadout();
     updateCollectedEmberReadout();
-    playTone(650 + Math.min(player.emberEnergy, 4) * 55);
+    spawnParticleBurst(player.x, getEmberY(ember, time), "#ffba68", 12, 115);
+    playEmberCollectionSound(player.emberEnergy);
   }
 }
 
@@ -1364,6 +1385,7 @@ function updateThermophileNetwork() {
     node.linked = true;
     node.state = "linked";
     awardStageScore("nodes", stageScoreAwards.node);
+    spawnParticleBurst(getNetworkNodeX(node), getNetworkNodeY(node), pigments[node.pigmentIndex].color, 12, 105);
     newLinks += 1;
   }
 
@@ -1381,7 +1403,7 @@ function updateThermophileNetwork() {
 
   if (newLinks > 0) {
     networkProgress.textContent = `${linkedCount} / ${scene.nodes.length} LINKED`;
-    playTone(790 + linkedCount * 75);
+    playThermophileActivationSound(linkedCount);
   }
 
   if (nextNetworkState !== scene.networkState) {
@@ -1398,7 +1420,8 @@ function updateAuxiliaryDoors(timestamp) {
     if (door.state === "sealed" && networkPowered) {
       door.state = reducedMotion.matches ? "open" : "opening";
       door.activationTime = timestamp;
-      playTone(970);
+      spawnParticleBurst(getSceneX(door.position), scene.height * 0.78 - 62, pigments[door.pigmentIndex].color, 18, 130);
+      playDoorOpeningSound();
     }
 
     if (door.state === "opening") {
@@ -1507,13 +1530,12 @@ function updatePredatorThreat(timestamp) {
         updateEmberReadout();
       }
       setPlayerState("jumping");
-      damagePlayer(30, timestamp, "Predator strike! Sol takes 30 damage and may lose a carried ember.");
-      playTone(235);
+      damagePlayer(30, timestamp, "Predator strike! Sol takes 30 damage and may lose a carried ember.", playPredatorCaughtSound);
     } else {
       predator.spottedUntil = timestamp + 900;
       predator.penaltyReadyAt = timestamp + 6000;
       predator.detection = 72;
-      damagePlayer(10, timestamp, "The canopy eyes caught Sol. Minor health lost; Glacial can hide you again.");
+      damagePlayer(10, timestamp, "The canopy eyes caught Sol. Minor health lost; Glacial can hide you again.", playPredatorCaughtSound);
     }
     nextState = "spotted";
   } else if (inRange && camouflaged && (!predator.advanced || predator.detection < predator.alertThreshold)) {
@@ -1528,7 +1550,12 @@ function updatePredatorThreat(timestamp) {
     nextState = predator.detection > 0 ? "settling" : "hidden";
   }
 
+  const previousState = predator.state;
   predator.state = nextState;
+  if (previousState !== nextState && nextState === "alert") {
+    spawnParticleBurst(scene.player.x, scene.height * 0.78 + scene.player.y - 36, "#ffbd65", 7, 78);
+    playPredatorWarningSound();
+  }
   const roundedDetection = Math.round(predator.detection);
   if (predatorStatus.dataset.state !== predator.state) {
     predatorStatus.dataset.state = predator.state;
@@ -2182,39 +2209,233 @@ function render(timestamp) {
     drawEnergyEmbers(timestamp);
     drawAuxiliaryDoors(timestamp);
     drawThermophileNetwork(timestamp);
+    drawParticleEffects(timestamp);
     drawChameleon(timestamp);
   }
   window.requestAnimationFrame(render);
 }
 
-function playTone(frequency = 540) {
+function ensureAudioContext() {
   if (!soundEnabled || volume <= 0) {
-    return;
+    return null;
   }
 
   const AudioContextConstructor = window.AudioContext;
   if (!AudioContextConstructor) {
-    return;
+    return null;
   }
 
   audioContext ??= new AudioContextConstructor();
-  if (audioContext.state === "suspended") {
-    audioContext.resume();
+  if (!sfxMasterGain) {
+    sfxMasterGain = audioContext.createGain();
+    sfxMasterGain.connect(audioContext.destination);
+    musicMasterGain = audioContext.createGain();
+    musicMasterGain.connect(audioContext.destination);
+  }
+  updateAudioMix();
+
+  if (audioContext.state === "suspended" && !audioResumePending) {
+    audioResumePending = true;
+    audioContext.resume()
+      .catch((error) => console.warn("Audio playback could not be resumed.", error))
+      .finally(() => {
+        audioResumePending = false;
+      });
+  }
+
+  return audioContext;
+}
+
+function updateAudioMix() {
+  if (!audioContext || !sfxMasterGain || !musicMasterGain) {
+    return;
+  }
+  const now = audioContext.currentTime;
+  sfxMasterGain.gain.setTargetAtTime(soundEnabled ? volume * 0.52 : 0, now, 0.04);
+  musicMasterGain.gain.setTargetAtTime(soundEnabled && scene.playing ? volume * 0.24 : 0, now, 0.08);
+}
+
+function playSynthTone(frequency, endFrequency, duration, waveform, level, offset = 0, destination = null) {
+  const audio = ensureAudioContext();
+  const output = destination || sfxMasterGain;
+  if (!audio || !output) {
+    return;
   }
 
   const oscillator = audioContext.createOscillator();
   const gain = audioContext.createGain();
-  const start = audioContext.currentTime;
+  const start = audio.currentTime + offset;
 
-  oscillator.type = "sine";
+  oscillator.type = waveform;
   oscillator.frequency.setValueAtTime(frequency, start);
-  oscillator.frequency.exponentialRampToValueAtTime(frequency * 1.35, start + 0.08);
-  gain.gain.setValueAtTime(Math.max(volume * 0.055, 0.001), start);
-  gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+  if (endFrequency > 0 && endFrequency !== frequency) {
+    oscillator.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
+  }
+  gain.gain.setValueAtTime(Math.max(level, 0.001), start);
+  gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
   oscillator.connect(gain);
-  gain.connect(audioContext.destination);
+  gain.connect(output);
+  oscillator.onended = () => {
+    oscillator.disconnect();
+    gain.disconnect();
+  };
   oscillator.start(start);
-  oscillator.stop(start + 0.13);
+  oscillator.stop(start + duration);
+}
+
+function playTone(frequency = 540) {
+  playSynthTone(frequency, frequency * 1.35, 0.13, "sine", 0.14);
+}
+
+function playFootstepSound(platformIndex) {
+  const pitch = platformIndex === null ? 105 : 145;
+  playSynthTone(pitch, pitch * 0.72, 0.07, "triangle", 0.11);
+}
+
+function playJumpSound() {
+  playSynthTone(260, 440, 0.18, "triangle", 0.13);
+  playSynthTone(520, 760, 0.12, "sine", 0.07, 0.035);
+}
+
+function playEmberCollectionSound(energy) {
+  const pitch = 620 + Math.min(energy, 5) * 55;
+  playSynthTone(pitch, pitch * 1.5, 0.22, "sine", 0.13);
+  playSynthTone(pitch * 1.5, pitch * 1.8, 0.3, "sine", 0.09, 0.065);
+}
+
+function playThermophileActivationSound(linkedCount) {
+  const root = 420 + Math.min(linkedCount, 6) * 24;
+  playSynthTone(root, root * 1.08, 0.28, "triangle", 0.15);
+  playSynthTone(root * 1.25, root * 1.4, 0.3, "sine", 0.11, 0.07);
+  playSynthTone(root * 1.5, root * 1.62, 0.38, "sine", 0.1, 0.14);
+}
+
+function playDoorOpeningSound() {
+  playSynthTone(180, 360, 0.72, "triangle", 0.16);
+  playSynthTone(270, 540, 0.62, "sine", 0.12, 0.08);
+  playSynthTone(720, 980, 0.42, "sine", 0.07, 0.24);
+}
+
+function playPredatorWarningSound() {
+  playSynthTone(460, 310, 0.24, "triangle", 0.13);
+  playSynthTone(340, 235, 0.3, "sine", 0.09, 0.18);
+}
+
+function playPredatorCaughtSound() {
+  playSynthTone(220, 110, 0.35, "sawtooth", 0.14);
+  playSynthTone(330, 165, 0.42, "triangle", 0.1, 0.06);
+}
+
+function playHeatWarningSound() {
+  playSynthTone(310, 140, 0.3, "sawtooth", 0.12);
+  playSynthTone(230, 120, 0.38, "triangle", 0.08, 0.08);
+}
+
+function startJungleMusic() {
+  const audio = ensureAudioContext();
+  if (!audio || !scene.playing || jungleMusicTimer !== null) {
+    return;
+  }
+
+  const addDrone = (frequency, waveform, level) => {
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.type = waveform;
+    oscillator.frequency.value = frequency;
+    gain.gain.value = level;
+    oscillator.connect(gain);
+    gain.connect(musicMasterGain);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      gain.disconnect();
+    };
+    oscillator.start();
+    jungleMusicNodes.push(oscillator);
+  };
+  addDrone(55, "sine", 0.16);
+  addDrone(82.41, "triangle", 0.035);
+  addDrone(164.81, "sine", 0.025);
+
+  const motif = [659.25, 0, 783.99, 987.77, 0, 587.33, 698.46, 0, 523.25, 783.99];
+  jungleMusicStep = 0;
+  jungleMusicTimer = window.setInterval(() => {
+    if (!scene.playing || !soundEnabled || volume <= 0) {
+      return;
+    }
+    const note = motif[jungleMusicStep % motif.length];
+    jungleMusicStep += 1;
+    if (note > 0) {
+      playSynthTone(note, note * 0.985, 0.58, "sine", 0.1, 0, musicMasterGain);
+    }
+  }, 720);
+}
+
+function stopJungleMusic() {
+  if (jungleMusicTimer !== null) {
+    window.clearInterval(jungleMusicTimer);
+    jungleMusicTimer = null;
+  }
+  if (audioContext) {
+    if (musicMasterGain) {
+      musicMasterGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.025);
+    }
+    const stopAt = audioContext.currentTime + 0.08;
+    jungleMusicNodes.forEach((oscillator) => oscillator.stop(stopAt));
+  }
+  jungleMusicNodes.length = 0;
+  jungleMusicStep = 0;
+}
+
+function spawnParticleBurst(x, y, color, count, speed) {
+  const particleCount = reducedMotion.matches ? Math.ceil(count / 2) : count;
+  for (let index = 0; index < particleCount; index += 1) {
+    const angle = (index / particleCount) * Math.PI * 2 + Math.random() * 0.22;
+    const velocity = speed * (0.55 + Math.random() * 0.75);
+    scene.effectParticles.push({
+      x,
+      y,
+      velocityX: Math.cos(angle) * velocity,
+      velocityY: Math.sin(angle) * velocity,
+      radius: 1.4 + Math.random() * 2.2,
+      age: 0,
+      lifetime: 0.35 + Math.random() * 0.35,
+      color,
+    });
+  }
+  if (scene.effectParticles.length > 180) {
+    scene.effectParticles.splice(0, scene.effectParticles.length - 180);
+  }
+}
+
+function drawParticleEffects(timestamp) {
+  const deltaTime = scene.effectLastUpdate
+    ? Math.min((timestamp - scene.effectLastUpdate) / 1000, 0.05)
+    : 0;
+  scene.effectLastUpdate = timestamp;
+  if (scene.effectParticles.length === 0) {
+    return;
+  }
+
+  context.save();
+  for (let index = scene.effectParticles.length - 1; index >= 0; index -= 1) {
+    const particle = scene.effectParticles[index];
+    particle.age += deltaTime;
+    if (particle.age >= particle.lifetime) {
+      scene.effectParticles.splice(index, 1);
+      continue;
+    }
+    particle.x += particle.velocityX * deltaTime;
+    particle.y += particle.velocityY * deltaTime;
+    particle.velocityY += 65 * deltaTime;
+    context.globalAlpha = 1 - particle.age / particle.lifetime;
+    context.fillStyle = particle.color;
+    context.shadowColor = particle.color;
+    context.shadowBlur = 8;
+    context.beginPath();
+    context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
 }
 
 function updateLevelCardStates() {
@@ -2300,6 +2521,7 @@ function startExpedition() {
   player.grounded = true;
   player.platformIndex = null;
   player.lastUpdate = 0;
+  player.nextFootstepAt = 0;
   player.walkCycle = 0;
   updatePigmentReadout();
   setPlayerState("idle");
@@ -2312,6 +2534,7 @@ function startExpedition() {
   gameScreen.hidden = false;
   playTone(660);
   document.querySelector("#return-button").focus();
+  startJungleMusic();
 }
 
 function initializeLevelSelectionFromUrl() {
@@ -2338,6 +2561,8 @@ function initializeLevelSelectionFromUrl() {
 
 function returnToMenu() {
   scene.playing = false;
+  stopJungleMusic();
+  updateAudioMix();
   pressedKeys.clear();
   touchDirections.clear();
   gameScreen.hidden = true;
@@ -2430,11 +2655,23 @@ soundToggle.addEventListener("click", () => {
   soundToggle.setAttribute("aria-label", soundEnabled ? "Mute sound" : "Turn sound on");
   soundLabel.textContent = soundEnabled ? "SOUND ON" : "SOUND OFF";
   volumeControl.disabled = !soundEnabled;
+  if (soundEnabled && scene.playing) {
+    startJungleMusic();
+  } else if (!soundEnabled) {
+    stopJungleMusic();
+  }
+  updateAudioMix();
   playTone(520);
 });
 
 volumeControl.addEventListener("input", () => {
   volume = Number(volumeControl.value) / 100;
+  updateAudioMix();
+  if (volume <= 0) {
+    stopJungleMusic();
+  } else if (scene.playing && soundEnabled) {
+    startJungleMusic();
+  }
 });
 
 initializeLevelSelectionFromUrl();
