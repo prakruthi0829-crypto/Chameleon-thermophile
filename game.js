@@ -13,12 +13,18 @@ const instructionsDialog = document.querySelector("#instructions-dialog");
 const soundToggle = document.querySelector("#sound-toggle");
 const soundLabel = document.querySelector("#sound-label");
 const volumeControl = document.querySelector("#volume-control");
+const playerState = document.querySelector("#player-state");
+const colorShiftButton = document.querySelector("#color-shift-button");
+const jumpButton = document.querySelector("#jump-button");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !(instructionsDialog instanceof HTMLDialogElement)
   || !(soundToggle instanceof HTMLButtonElement)
-  || !(volumeControl instanceof HTMLInputElement)) {
+  || !(volumeControl instanceof HTMLInputElement)
+  || !playerState
+  || !(colorShiftButton instanceof HTMLButtonElement)
+  || !(jumpButton instanceof HTMLButtonElement)) {
   throw new Error("The game menu could not be initialized.");
 }
 
@@ -31,6 +37,7 @@ const levels = {
 const scene = {
   width: 0,
   height: 0,
+  playing: false,
   selectedLevel: "canopy",
   particles: Array.from({ length: 58 }, () => ({
     x: Math.random(),
@@ -41,8 +48,23 @@ const scene = {
     opacity: 0.2 + Math.random() * 0.55,
     color: ["#92f2dc", "#a9a4ff", "#f5a888", "#c7ef93"][Math.floor(Math.random() * 4)],
   })),
+  player: {
+    x: 0,
+    y: 0,
+    velocityY: 0,
+    grounded: true,
+    facing: 1,
+    hue: 130,
+    hueOffset: 0,
+    targetHueOffset: 0,
+    walkCycle: 0,
+    lastUpdate: 0,
+    state: "idle",
+  },
 };
 
+const pressedKeys = new Set();
+const touchDirections = new Set();
 let audioContext;
 let soundEnabled = true;
 let volume = Number(volumeControl.value) / 100;
@@ -295,8 +317,222 @@ function drawCoolingEmbers(time) {
   context.globalAlpha = 1;
 }
 
+function updatePlayer(timestamp) {
+  const player = scene.player;
+  const deltaTime = player.lastUpdate
+    ? Math.min((timestamp - player.lastUpdate) / 1000, 0.033)
+    : 0;
+  const direction = Number(pressedKeys.has("arrowright") || pressedKeys.has("d") || touchDirections.has(1))
+    - Number(pressedKeys.has("arrowleft") || pressedKeys.has("a") || touchDirections.has(-1));
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const margin = 135 * scale;
+  const time = timestamp / 1000;
+
+  player.lastUpdate = timestamp;
+  player.x += direction * 235 * deltaTime;
+  player.x = Math.max(margin, Math.min(scene.width - margin, player.x));
+  if (direction !== 0) {
+    player.facing = direction;
+  }
+
+  if (!player.grounded) {
+    player.y += player.velocityY * deltaTime;
+    player.velocityY += 1320 * deltaTime;
+    if (player.y >= 0) {
+      player.y = 0;
+      player.velocityY = 0;
+      player.grounded = true;
+    }
+  }
+
+  if (!player.grounded) {
+    setPlayerState("jumping");
+  } else if (direction !== 0) {
+    player.walkCycle += deltaTime * 11;
+    setPlayerState("walking");
+  } else {
+    setPlayerState("idle");
+  }
+
+  const hueDifference = ((player.targetHueOffset - player.hueOffset + 540) % 360) - 180;
+  player.hueOffset = (player.hueOffset + hueDifference * Math.min(deltaTime * 4, 1) + 360) % 360;
+  player.hue = (time * 24 + player.hueOffset) % 360;
+}
+
+function setPlayerState(state) {
+  if (scene.player.state === state) {
+    return;
+  }
+  scene.player.state = state;
+  playerState.textContent = state.toUpperCase();
+}
+
+function jumpPlayer() {
+  const player = scene.player;
+  if (!scene.playing || !player.grounded) {
+    return;
+  }
+  player.grounded = false;
+  player.velocityY = -495;
+  setPlayerState("jumping");
+  playTone(740);
+}
+
+function shiftPlayerColor() {
+  scene.player.targetHueOffset = (scene.player.targetHueOffset + 90) % 360;
+  playTone(590);
+}
+
+function drawChameleon(timestamp) {
+  const player = scene.player;
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const time = timestamp / 1000;
+  const walking = player.state === "walking";
+  const bob = walking
+    ? Math.abs(Math.sin(player.walkCycle)) * 4
+    : Math.sin(time * 2.2) * 2;
+  const breath = 1 + Math.sin(time * 2.1) * 0.025;
+  const groundY = scene.height * 0.78;
+  const bodyColor = `hsl(${player.hue} 55% 61%)`;
+  const shadeColor = `hsl(${player.hue} 50% 38%)`;
+  const lightColor = `hsl(${player.hue} 70% 78%)`;
+  const shadowScale = Math.max(0.35, 1 + player.y / 180);
+
+  context.save();
+  context.globalAlpha = 0.32 * shadowScale;
+  context.fillStyle = "#07110f";
+  context.beginPath();
+  context.ellipse(player.x, groundY + 10, 52 * scale * shadowScale, 10 * scale, 0, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+
+  context.save();
+  context.translate(player.x, groundY + player.y - bob);
+  context.scale(player.facing * scale, scale);
+  context.scale(1, breath);
+
+  const tailGradient = context.createLinearGradient(-125, -60, -35, -10);
+  tailGradient.addColorStop(0, shadeColor);
+  tailGradient.addColorStop(0.7, bodyColor);
+  tailGradient.addColorStop(1, lightColor);
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.strokeStyle = tailGradient;
+  context.lineWidth = 12;
+  context.beginPath();
+  context.moveTo(-39, -22);
+  context.bezierCurveTo(-78, -47, -111, -18, -118, -37);
+  context.bezierCurveTo(-127, -61, -95, -78, -80, -59);
+  context.bezierCurveTo(-70, -47, -82, -37, -93, -43);
+  context.stroke();
+
+  drawChameleonLeg(-29, player.walkCycle, 0, shadeColor);
+  drawChameleonLeg(25, player.walkCycle, Math.PI, shadeColor);
+
+  context.beginPath();
+  context.ellipse(-4, -28, 57, 32, -0.07, 0, Math.PI * 2);
+  const bodyGradient = context.createLinearGradient(-30, -57, 26, 4);
+  bodyGradient.addColorStop(0, lightColor);
+  bodyGradient.addColorStop(0.45, bodyColor);
+  bodyGradient.addColorStop(1, shadeColor);
+  context.fillStyle = bodyGradient;
+  context.shadowColor = `${bodyColor}`;
+  context.shadowBlur = 18;
+  context.fill();
+  context.shadowBlur = 0;
+
+  context.beginPath();
+  context.ellipse(9, -15, 29, 13, 0.08, 0, Math.PI * 2);
+  context.fillStyle = `hsl(${player.hue + 24} 58% 70% / 72%)`;
+  context.fill();
+
+  for (const spot of [[-33, -36, 5], [-12, -46, 4], [9, -40, 4], [25, -27, 3]]) {
+    context.globalAlpha = 0.35;
+    context.fillStyle = lightColor;
+    context.beginPath();
+    context.arc(spot[0], spot[1], spot[2], 0, Math.PI * 2);
+    context.fill();
+  }
+  context.globalAlpha = 1;
+
+  context.fillStyle = bodyGradient;
+  context.beginPath();
+  context.ellipse(42, -50, 29, 25, -0.1, 0, Math.PI * 2);
+  context.fill();
+  context.beginPath();
+  context.ellipse(64, -45, 20, 10, -0.05, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#f4f0d7";
+  context.beginPath();
+  context.arc(49, -58, 11, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = `hsl(${player.hue + 148} 54% 26%)`;
+  context.beginPath();
+  context.arc(52, -58, 6.5, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#10201b";
+  context.beginPath();
+  context.arc(54, -58, 3.2, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#fffde9";
+  context.beginPath();
+  context.arc(54.5, -60, 1.4, 0, Math.PI * 2);
+  context.fill();
+
+  if (time % 4.7 > 4.55) {
+    context.fillStyle = bodyColor;
+    context.beginPath();
+    context.ellipse(49, -58, 11, 6, 0, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  context.strokeStyle = shadeColor;
+  context.lineWidth = 1.7;
+  context.beginPath();
+  context.moveTo(52, -39);
+  context.quadraticCurveTo(64, -35, 75, -42);
+  context.stroke();
+
+  drawChameleonLeg(-18, player.walkCycle, Math.PI, bodyColor);
+  drawChameleonLeg(30, player.walkCycle, 0, bodyColor);
+  context.restore();
+}
+
+function drawChameleonLeg(attachX, walkCycle, phase, color) {
+  const jumping = scene.player.state === "jumping";
+  const stride = jumping
+    ? Math.sin(walkCycle + phase) * 2
+    : scene.player.state === "walking"
+      ? Math.sin(walkCycle + phase) * 11
+      : Math.sin(walkCycle + phase) * 1.5;
+  const footX = attachX + stride;
+  const footY = jumping ? -4 : 8 + Math.abs(stride) * 0.12;
+
+  context.strokeStyle = color;
+  context.lineWidth = 8;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(attachX, -14);
+  context.quadraticCurveTo(attachX + stride * 0.35, -1, footX, footY);
+  context.lineTo(footX + 8, footY);
+  context.stroke();
+
+  context.lineWidth = 2.2;
+  context.beginPath();
+  context.moveTo(footX + 5, footY);
+  context.lineTo(footX + 11, footY + 2);
+  context.moveTo(footX + 4, footY - 1);
+  context.lineTo(footX + 9, footY - 4);
+  context.stroke();
+}
+
 function render(timestamp) {
   drawBackground(timestamp);
+  if (scene.playing) {
+    updatePlayer(timestamp);
+    drawChameleon(timestamp);
+  }
   window.requestAnimationFrame(render);
 }
 
@@ -348,6 +584,15 @@ function selectLevel(levelId, button) {
 
 function startExpedition() {
   const level = levels[scene.selectedLevel];
+  const player = scene.player;
+  scene.playing = true;
+  player.x = scene.width * 0.72;
+  player.y = 0;
+  player.velocityY = 0;
+  player.grounded = true;
+  player.lastUpdate = 0;
+  player.walkCycle = 0;
+  setPlayerState("idle");
   activeLevelName.textContent = level.name;
   menuScreen.hidden = true;
   gameScreen.hidden = false;
@@ -356,6 +601,9 @@ function startExpedition() {
 }
 
 function returnToMenu() {
+  scene.playing = false;
+  pressedKeys.clear();
+  touchDirections.clear();
   gameScreen.hidden = true;
   menuScreen.hidden = false;
   document.querySelector("#play-button").focus();
@@ -367,6 +615,51 @@ document.querySelectorAll(".level-card").forEach((button) => {
 
 document.querySelector("#play-button").addEventListener("click", startExpedition);
 document.querySelector("#return-button").addEventListener("click", returnToMenu);
+colorShiftButton.addEventListener("click", shiftPlayerColor);
+jumpButton.addEventListener("click", jumpPlayer);
+
+document.querySelectorAll("[data-direction]").forEach((button) => {
+  const direction = Number(button.dataset.direction);
+  button.addEventListener("pointerdown", (event) => {
+    if (!scene.playing) {
+      return;
+    }
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    touchDirections.add(direction);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((eventName) => {
+    button.addEventListener(eventName, () => touchDirections.delete(direction));
+  });
+});
+
+window.addEventListener("keydown", (event) => {
+  if (!scene.playing) {
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+  if (["arrowleft", "arrowright", "arrowup", " ", "a", "d", "c"].includes(key)) {
+    event.preventDefault();
+  }
+  if ((key === " " || key === "arrowup") && !event.repeat) {
+    jumpPlayer();
+  } else if (key === "c" && !event.repeat) {
+    shiftPlayerColor();
+  } else {
+    pressedKeys.add(key);
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  pressedKeys.delete(event.key.toLowerCase());
+});
+
+window.addEventListener("blur", () => {
+  pressedKeys.clear();
+  touchDirections.clear();
+});
+
 document.querySelector("#instructions-button").addEventListener("click", () => {
   instructionsDialog.showModal();
 });

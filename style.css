@@ -868,19 +868,23 @@ h1 span {
 }
 
 .game-screen {
-  display: grid;
+  position: relative;
+  display: block;
   min-height: 0;
   flex: 1;
-  place-items: center;
 }
 
 .game-panel {
-  width: min(100%, 520px);
-  padding: 3rem;
+  position: absolute;
+  top: 11%;
+  left: 0;
+  width: min(100%, 405px);
+  padding: 2rem;
   border: 1px solid rgb(219 234 214 / 16%);
   border-radius: 8px;
-  background: rgb(18 29 24 / 77%);
+  background: linear-gradient(135deg, rgb(18 29 24 / 88%), rgb(18 29 24 / 66%));
   box-shadow: 0 25px 100px rgb(0 0 0 / 35%);
+  backdrop-filter: blur(12px);
   animation: copy-enter 400ms ease both;
 }
 
@@ -898,12 +902,143 @@ h1 span {
 }
 
 .game-panel p {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.2rem;
   color: #aab8ac;
+  font-size: 0.81rem;
+  line-height: 1.7;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  margin: 0 0.08rem;
+  padding: 0.07rem 0.3rem;
+  border: 1px solid rgb(219 234 214 / 17%);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: rgb(8 15 12 / 48%);
+  color: #dce8d8;
+  font-family: var(--display);
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.player-readout {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 0 1.2rem;
+  color: #829287;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.player-readout strong {
+  padding: 0.3rem 0.48rem;
+  border: 1px solid rgb(183 220 141 / 25%);
+  border-radius: 3px;
+  background: rgb(183 220 141 / 9%);
+  color: var(--mint);
+  font-size: 0.54rem;
+}
+
+.game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.color-shift-button {
+  display: inline-flex;
+  min-height: 43px;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgb(192 216 185 / 20%);
+  border-radius: 4px;
+  background: rgb(221 236 210 / 5%);
+  color: #d0ddcf;
+  cursor: pointer;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.color-shift-button:hover {
+  border-color: rgb(183 220 141 / 58%);
+  background: rgb(183 220 141 / 9%);
+}
+
+.color-shift-button kbd {
+  color: #a9b5aa;
+}
+
+.color-wheel {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgb(255 255 255 / 62%);
+  border-radius: 50%;
+  background: conic-gradient(#f28a92, #f3cf83, #a5e794, #79dcd3, #a99cf4, #ec92c2, #f28a92);
+  box-shadow: 0 0 10px rgb(173 197 135 / 35%);
 }
 
 .return-button {
-  gap: 1.2rem;
+  min-height: 43px;
+  gap: 0.6rem;
+  padding: 0.4rem 0.45rem 0.4rem 0.7rem;
+  font-size: 0.53rem;
+}
+
+.return-button .play-arrow {
+  width: 27px;
+  height: 27px;
+}
+
+.movement-controls {
+  position: absolute;
+  right: 2%;
+  bottom: 7%;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.control-button {
+  display: grid;
+  width: 49px;
+  height: 49px;
+  place-items: center;
+  border: 1px solid rgb(214 234 206 / 28%);
+  border-radius: 50%;
+  background: rgb(17 28 24 / 78%);
+  color: #e4efdf;
+  cursor: pointer;
+  font-family: var(--display);
+  font-size: 1.2rem;
+  touch-action: none;
+  user-select: none;
+  transition: background 130ms ease, border-color 130ms ease, transform 130ms ease;
+  backdrop-filter: blur(8px);
+}
+
+.control-button:hover,
+.control-button:active {
+  border-color: var(--mint);
+  background: rgb(129 164 94 / 36%);
+}
+
+.control-button:active {
+  transform: scale(0.94);
+}
+
+.jump-control {
+  margin-left: 0.35rem;
+  border-radius: 15px;
+  color: var(--mint);
+  font-size: 1.35rem;
 }
 
 .instructions-dialog {
@@ -1064,6 +1199,11 @@ h1 span {
   .character-caption {
     right: 2%;
   }
+
+  .game-panel {
+    width: min(100%, 350px);
+    padding: 1.6rem;
+  }
 }
 
 @media (max-width: 680px) {
@@ -1113,6 +1253,51 @@ h1 span {
 
   .character-side {
     display: none;
+  }
+
+  .game-panel {
+    top: 4%;
+    width: 100%;
+    padding: 1.4rem;
+  }
+
+  .game-panel h2 {
+    margin-top: 0.7rem;
+    font-size: clamp(1.7rem, 8vw, 2.4rem);
+  }
+
+  .game-panel p {
+    margin-bottom: 0.8rem;
+    font-size: 0.74rem;
+  }
+
+  .player-readout {
+    margin-bottom: 0.8rem;
+  }
+
+  .game-actions {
+    gap: 0.45rem;
+  }
+
+  .color-shift-button {
+    min-height: 39px;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+    font-size: 0.49rem;
+  }
+
+  .return-button {
+    min-height: 39px;
+  }
+
+  .movement-controls {
+    right: 1rem;
+    bottom: 7%;
+  }
+
+  .control-button {
+    width: 45px;
+    height: 45px;
   }
 
   .footer {
