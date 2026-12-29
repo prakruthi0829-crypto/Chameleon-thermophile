@@ -2484,6 +2484,7 @@ function getUnlockRequirement(levelId) {
 
 function saveLevelCompletion(levelId) {
   completedLevels.add(levelId);
+  levelLockMessage.textContent = "";
   if (progressionStorageAvailable) {
     try {
       window.localStorage.setItem(`${progressionStoragePrefix}${levelId}`, "true");
@@ -2592,7 +2593,7 @@ document.querySelectorAll(".level-card").forEach((button) => {
   button.addEventListener("click", () => selectLevel(button.dataset.level));
 });
 
-document.querySelector("#play-button").addEventListener("click", startExpedition);
+document.querySelector("#play-button").addEventListener("click", () => startExpedition());
 document.querySelector("#return-button").addEventListener("click", returnToMenu);
 document.querySelector("#victory-retry-button").addEventListener("click", restartCurrentLevel);
 document.querySelector("#game-over-retry-button").addEventListener("click", restartCurrentLevel);
