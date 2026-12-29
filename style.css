@@ -77,13 +77,13 @@ input:focus-visible {
 .glow-one {
   top: 9%;
   right: 12%;
-  background: #a4d76e;
+  background: #57e8c1;
 }
 
 .glow-two {
   bottom: -17rem;
   left: 18%;
-  background: #c77745;
+  background: #a16ee2;
   animation-delay: -7s;
 }
 
@@ -92,9 +92,9 @@ input:focus-visible {
   z-index: 1;
   width: 13rem;
   height: 32rem;
-  opacity: 0.09;
+  opacity: 0.12;
   pointer-events: none;
-  background: linear-gradient(125deg, #90b277, #314d39 70%);
+  background: linear-gradient(125deg, #73d5ad, #43558f 70%);
   filter: blur(1px);
   clip-path: polygon(52% 0, 100% 23%, 87% 55%, 98% 84%, 57% 100%, 37% 72%, 5% 48%, 26% 17%);
 }
