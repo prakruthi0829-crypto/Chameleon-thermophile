@@ -47,12 +47,16 @@ const predatorHint = document.querySelector("#predator-hint");
 const scoreReadout = document.querySelector("#score-readout");
 const scoreTotal = document.querySelector("#score-total");
 const stageVictory = document.querySelector("#stage-victory");
+const stageGameOver = document.querySelector("#stage-game-over");
+const stageScoreSummary = document.querySelector("#stage-score-summary");
+const gameOverTitle = document.querySelector("#game-over-title");
 const finalScore = document.querySelector("#final-score");
 const scoreEmbers = document.querySelector("#score-embers");
 const scoreNodes = document.querySelector("#score-nodes");
 const scoreExit = document.querySelector("#score-exit");
 const scoreBonus = document.querySelector("#score-bonus");
 const victoryCopy = document.querySelector("#victory-copy");
+const gameOverCopy = document.querySelector("#game-over-copy");
 const levelLockMessage = document.querySelector("#level-lock-message");
 const heatReadout = document.querySelector("#heat-readout");
 const heatStatus = document.querySelector("#heat-status");
@@ -103,12 +107,16 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !scoreReadout
   || !scoreTotal
   || !stageVictory
+  || !stageGameOver
+  || !stageScoreSummary
+  || !gameOverTitle
   || !finalScore
   || !scoreEmbers
   || !scoreNodes
   || !scoreExit
   || !scoreBonus
   || !victoryCopy
+  || !gameOverCopy
   || !levelLockMessage
   || !heatReadout
   || !heatStatus
@@ -217,7 +225,6 @@ const scene = {
   guidedStage: false,
   stageComplete: false,
   stageFailed: false,
-  restartAt: 0,
   feedbackUntil: 0,
   score: {
     total: 0,
@@ -762,7 +769,7 @@ function setPlayerState(state) {
 
 function jumpPlayer() {
   const player = scene.player;
-  if (!scene.playing || scene.stageFailed || !player.grounded) {
+  if (!scene.playing || scene.stageComplete || scene.stageFailed || !player.grounded) {
     return;
   }
   const supportY = player.platformIndex === null
@@ -780,7 +787,7 @@ function jumpPlayer() {
 }
 
 function shiftPlayerColor() {
-  if (!scene.playing || scene.stageFailed) {
+  if (!scene.playing || scene.stageComplete || scene.stageFailed) {
     return;
   }
   scene.player.pigmentIndex = (scene.player.pigmentIndex + 1) % pigments.length;
@@ -799,7 +806,6 @@ function setupThermophileNetwork() {
   scene.guidedStage = scene.selectedLevel === "canopy";
   scene.stageComplete = false;
   scene.stageFailed = false;
-  scene.restartAt = 0;
   scene.feedbackUntil = 0;
   scene.effectParticles = [];
   scene.effectLastUpdate = 0;
@@ -807,6 +813,8 @@ function setupThermophileNetwork() {
   scene.score = { total: 0, embers: 0, nodes: 0, exit: 0, bonus: 0 };
   scoreReadout.hidden = false;
   stageVictory.hidden = true;
+  stageGameOver.hidden = true;
+  stageScoreSummary.hidden = true;
   updateScoreReadout();
   const advancedPredator = scene.selectedLevel === "ember" || scene.selectedLevel === "vent";
   const predatorTuning = scene.selectedLevel === "vent"
@@ -1271,10 +1279,18 @@ function damagePlayer(amount, timestamp, message, sound) {
 
   if (player.health === 0) {
     scene.stageFailed = true;
-    scene.restartAt = timestamp + 2200;
-    gameStatusCopy.textContent = "Sol is exhausted. This level will restart shortly.";
-    showGameFeedback("Health depleted. Restarting the level…", "damage", timestamp, 2200);
+    const failedLevel = levels[scene.selectedLevel];
+    gameOverTitle.textContent = `LEVEL ${failedLevel.number} · GAME OVER`;
+    gameOverCopy.textContent = `Sol ran out of health in ${failedLevel.name}. Retry now or return to habitat selection.`;
+    gameStatusCopy.textContent = "Sol is exhausted. Choose retry to restart this habitat instantly.";
+    finalScore.textContent = String(scene.score.total);
+    stageScoreSummary.hidden = false;
+    stageGameOver.hidden = false;
+    gameFeedback.hidden = true;
+    scene.feedbackUntil = 0;
+    tutorialAction.hidden = true;
     setPlayerState("hurt");
+    document.querySelector("#game-over-retry-button").focus();
   }
 }
 
@@ -1596,8 +1612,10 @@ function completeStage() {
     : "All habitats complete. You have mastered the chromatic jungle.";
   finalScore.textContent = String(scene.score.total);
   stageVictory.hidden = false;
+  stageScoreSummary.hidden = false;
   tutorialAction.hidden = true;
   setPlayerState("complete");
+  document.querySelector("#victory-retry-button").focus();
   playTone(1040);
 }
 
@@ -2188,11 +2206,7 @@ function drawChameleonLeg(attachX, walkCycle, phase, color) {
 function render(timestamp) {
   drawBackground(timestamp);
   if (scene.playing) {
-    if (scene.stageFailed) {
-      if (timestamp >= scene.restartAt) {
-        startExpedition();
-      }
-    } else if (!scene.stageComplete) {
+    if (!scene.stageComplete && !scene.stageFailed) {
       updatePlayer(timestamp);
       updateEnergySources(timestamp);
       updateThermophileNetwork();
@@ -2500,7 +2514,7 @@ function selectLevel(levelId) {
   playTone(440 + Number(level.number) * 55);
 }
 
-function startExpedition() {
+function startExpedition(focusSelector = "#return-button") {
   if (!levels[scene.selectedLevel] || !isLevelUnlocked(scene.selectedLevel)) {
     scene.selectedLevel = levelOrder[0];
     levelLockMessage.textContent = "That habitat is locked. Complete each earlier level to unlock it.";
@@ -2533,8 +2547,12 @@ function startExpedition() {
   menuScreen.hidden = true;
   gameScreen.hidden = false;
   playTone(660);
-  document.querySelector("#return-button").focus();
+  document.querySelector(focusSelector).focus();
   startJungleMusic();
+}
+
+function restartCurrentLevel() {
+  startExpedition("#game-status-title");
 }
 
 function initializeLevelSelectionFromUrl() {
@@ -2576,6 +2594,10 @@ document.querySelectorAll(".level-card").forEach((button) => {
 
 document.querySelector("#play-button").addEventListener("click", startExpedition);
 document.querySelector("#return-button").addEventListener("click", returnToMenu);
+document.querySelector("#victory-retry-button").addEventListener("click", restartCurrentLevel);
+document.querySelector("#game-over-retry-button").addEventListener("click", restartCurrentLevel);
+document.querySelector("#victory-menu-button").addEventListener("click", returnToMenu);
+document.querySelector("#game-over-menu-button").addEventListener("click", returnToMenu);
 tutorialAction.addEventListener("click", () => {
   if (!scene.guidedStage) {
     return;
@@ -2618,6 +2640,13 @@ window.addEventListener("keydown", (event) => {
   }
 
   const key = event.key.toLowerCase();
+  if (scene.stageComplete || scene.stageFailed) {
+    if (key === "r" && !event.repeat) {
+      event.preventDefault();
+      restartCurrentLevel();
+    }
+    return;
+  }
   if (["arrowleft", "arrowright", "arrowup", " ", "a", "d", "c"].includes(key)) {
     event.preventDefault();
   }

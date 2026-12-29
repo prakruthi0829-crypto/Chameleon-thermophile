@@ -128,7 +128,7 @@
       <section class="game-screen" id="game-screen" hidden aria-labelledby="game-status-title">
         <div class="game-panel">
           <div class="eyebrow"><span class="eyebrow-line"></span> <span id="game-mode-label">EXPEDITION STARTED</span></div>
-          <h2 id="game-status-title">Welcome to<br><span id="active-level-name">Verdant Canopy</span></h2>
+          <h2 id="game-status-title" tabindex="-1">Welcome to<br><span id="active-level-name">Verdant Canopy</span></h2>
           <div class="level-progress-readout">
             <div class="hud-meter-heading"><span>LEVEL PROGRESS</span><strong id="level-progress-label">0 / 4</strong></div>
             <div class="level-progress-meter" id="level-progress-meter" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0">
@@ -147,6 +147,21 @@
             <span class="eyebrow-line"></span>
             <h3 id="victory-title">LEVEL 01 COMPLETE</h3>
             <p id="victory-copy">You reached the auxiliary exit.</p>
+            <div class="stage-end-actions">
+              <button class="play-button" id="victory-retry-button" type="button"><span>REPLAY LEVEL</span><span class="play-arrow" aria-hidden="true">↻</span></button>
+              <button class="instructions-button" id="victory-menu-button" type="button">HABITAT SELECT</button>
+            </div>
+          </section>
+          <section class="stage-game-over" id="stage-game-over" hidden aria-labelledby="game-over-title" aria-live="assertive">
+            <span class="eyebrow-line"></span>
+            <h3 id="game-over-title">LEVEL 01 · GAME OVER</h3>
+            <p id="game-over-copy">Sol ran out of health. Retry this habitat or return to selection.</p>
+            <div class="stage-end-actions">
+              <button class="play-button" id="game-over-retry-button" type="button"><span>RETRY LEVEL</span><span class="play-arrow" aria-hidden="true">↻</span></button>
+              <button class="instructions-button" id="game-over-menu-button" type="button">HABITAT SELECT</button>
+            </div>
+          </section>
+          <section class="stage-score-summary" id="stage-score-summary" aria-label="Expedition score summary" hidden>
             <div class="victory-total"><span>FINAL SCORE</span><strong id="final-score">0</strong></div>
             <div class="victory-breakdown">
               <span>Embers <strong id="score-embers">0</strong></span>
@@ -262,7 +277,7 @@
         <li><span>01</span><div><strong>Choose a habitat</strong><p>Pick a destination to set the scene for your expedition.</p></div></li>
         <li><span>02</span><div><strong>Move and jump</strong><p>Use A/D, arrow keys, or hold the on-screen arrows. Press Space/↑ or click jump.</p></div></li>
         <li><span>03</span><div><strong>Power both targets</strong><p>Deliver two matching ember charges to each gate’s nodes. In Emberstone Ridge, West Gate needs Glacial and East Gate needs Ember.</p></div></li>
-        <li><span>04</span><div><strong>Protect Sol’s health</strong><p>Level 1 catches are mild; later predators hit harder, and thermal flares also hurt. Glacial helps, but movement can reveal Sol. At zero health, the level restarts.</p></div></li>
+        <li><span>04</span><div><strong>Protect Sol’s health</strong><p>Level 1 catches are mild; later predators hit harder, and thermal flares also hurt. Glacial helps, but movement can reveal Sol. At zero health, retry from the game-over screen or press R.</p></div></li>
         <li><span>05</span><div><strong>Watch the unstable tiles</strong><p>In Emberstone Ridge, two cracked lower tiles crumble two seconds after landing. Keep moving, and use Glacial to cross hot upper platforms.</p></div></li>
       </ol>
       <button class="play-button dialog-play" id="dialog-play" type="button"><span>GOT IT</span><span class="play-arrow" aria-hidden="true">→</span></button>

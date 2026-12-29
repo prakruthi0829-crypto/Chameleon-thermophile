@@ -1207,7 +1207,9 @@ h1 span {
 }
 
 .score-readout[hidden],
-.stage-victory[hidden] {
+.stage-victory[hidden],
+.stage-game-over[hidden],
+.stage-score-summary[hidden] {
   display: none;
 }
 
@@ -1226,13 +1228,56 @@ h1 span {
   background: linear-gradient(135deg, rgb(183 220 141 / 9%), rgb(108 231 209 / 4%));
 }
 
-.stage-victory h3 {
+.stage-game-over {
+  margin: 0.85rem 0 1rem;
+  padding: 0.85rem;
+  border: 1px solid rgb(255 140 112 / 35%);
+  border-left: 2px solid #ff8c70;
+  border-radius: 4px;
+  background: linear-gradient(135deg, rgb(255 140 112 / 10%), rgb(92 28 24 / 8%));
+}
+
+.stage-victory h3,
+.stage-game-over h3 {
   margin: 0.25rem 0 0.7rem;
   color: #e5eee0;
   font-family: var(--display);
   font-size: 0.9rem;
   font-weight: 600;
   letter-spacing: 0.08em;
+}
+
+.stage-game-over h3 {
+  color: #ffd2c5;
+}
+
+.stage-score-summary {
+  margin: -0.45rem 0 1rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgb(219 234 214 / 12%);
+  border-radius: 4px;
+  background: rgb(7 17 13 / 38%);
+}
+
+.stage-end-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.stage-end-actions .play-button {
+  flex: 1;
+  gap: 0.45rem;
+  padding-left: 0.7rem;
+  font-size: 0.52rem;
+}
+
+.stage-end-actions .instructions-button {
+  flex: 0 0 auto;
+  padding: 0.6rem 0.15rem;
+  font-size: 0.52rem;
+  white-space: nowrap;
 }
 
 .victory-total {
@@ -1271,6 +1316,20 @@ h1 span {
 }
 
 .game-panel .stage-victory p {
+  margin: 0.55rem 0 0;
+  color: #829287;
+  font-size: 0.55rem;
+  line-height: 1.5;
+}
+
+.game-panel .stage-game-over p {
+  margin: 0.55rem 0 0;
+  color: #d7b6ac;
+  font-size: 0.6rem;
+  line-height: 1.5;
+}
+
+.game-panel .stage-score-summary p {
   margin: 0.55rem 0 0;
   color: #829287;
   font-size: 0.55rem;
@@ -1969,6 +2028,16 @@ kbd {
     align-items: flex-start;
     flex-direction: column;
     gap: 0.55rem;
+  }
+
+  .stage-end-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .stage-end-actions .instructions-button {
+    justify-content: center;
   }
 
   .play-button {
