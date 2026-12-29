@@ -912,6 +912,8 @@ function setupEmberSources(guidedStage, emberStage) {
     : emberStage
       ? [
         { position: 0.1 },
+        { position: 0.32 },
+        { position: 0.56 },
         { position: 0.14, platformIndex: 0 },
         { position: 0.26, platformIndex: 1 },
         { position: 0.5, platformIndex: 3 },
@@ -1560,7 +1562,7 @@ function updateStandardStageProgression() {
   } else if (scene.selectedLevel === "ember" && scene.player.heat >= 70) {
     gameStatusCopy.textContent = "Heat is building. Jump clear or shift to Glacial before the platform flares.";
   } else if (scene.selectedLevel === "ember") {
-    gameStatusCopy.textContent = "Two cracked lower tiles crumble 2 seconds after landing. Charge West (Glacial) and East (Ember) gates.";
+    gameStatusCopy.textContent = "Collect ember charges for both gates: 2 Glacial for West, 2 Ember for East. Watch the heated lane, cracked tiles, and scanning eyes.";
   } else {
     gameStatusCopy.textContent = "Collect ember charges, match each network’s pigment, and power both gates.";
   }
@@ -2165,10 +2167,8 @@ function startExpedition() {
   const player = scene.player;
   scene.playing = true;
   setupThermophileNetwork();
-  if (scene.guidedStage) {
-    player.pigmentIndex = 0;
-    player.hue = pigments[0].hue;
-  }
+  player.pigmentIndex = 0;
+  player.hue = pigments[0].hue;
   player.x = scene.guidedStage
     ? getSceneX(0.12)
     : scene.selectedLevel === "ember" ? getSceneX(0.08) : scene.width * 0.72;
