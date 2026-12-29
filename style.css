@@ -913,6 +913,11 @@ h1 span {
   background: rgb(183 220 141 / 5%);
 }
 
+.stage-guide[hidden],
+.predator-readout[hidden] {
+  display: none;
+}
+
 .guide-step {
   display: grid;
   width: 25px;
@@ -962,6 +967,80 @@ h1 span {
   color: #aab8ac;
   font-size: 0.81rem;
   line-height: 1.7;
+}
+
+.predator-readout {
+  margin: 0.65rem 0 0.85rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgb(183 220 141 / 15%);
+  border-radius: 4px;
+  background: rgb(7 17 13 / 38%);
+}
+
+.predator-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #9eaea0;
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.predator-heading strong {
+  color: #b7dc8d;
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+}
+
+.predator-heading strong[data-state="watching"] {
+  color: #f5cf7a;
+}
+
+.predator-heading strong[data-state="alert"],
+.predator-heading strong[data-state="spotted"] {
+  color: #ff8c70;
+}
+
+.predator-heading strong[data-state="camouflaged"] {
+  color: #6ce7d1;
+}
+
+.predator-meter {
+  height: 4px;
+  margin-top: 0.4rem;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(219 234 214 / 12%);
+}
+
+.predator-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: #b7dc8d;
+  transition: width 120ms linear, background-color 200ms ease;
+}
+
+.predator-readout[data-state="watching"] .predator-meter span {
+  background: #f5cf7a;
+}
+
+.predator-readout[data-state="alert"] .predator-meter span,
+.predator-readout[data-state="spotted"] .predator-meter span {
+  background: #ff8c70;
+}
+
+.predator-readout[data-state="camouflaged"] .predator-meter span {
+  background: #6ce7d1;
+}
+
+.game-panel .predator-readout p {
+  margin: 0.3rem 0 0;
+  color: #aab8ac;
+  font-size: 0.58rem;
+  line-height: 1.45;
 }
 
 kbd {

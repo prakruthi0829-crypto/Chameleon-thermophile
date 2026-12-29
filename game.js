@@ -27,6 +27,11 @@ const doorRows = [document.querySelector("#door-row-one"), document.querySelecto
 const doorNames = [document.querySelector("#door-name-one"), document.querySelector("#door-name-two")];
 const doorEnergyLabels = [document.querySelector("#door-energy-one"), document.querySelector("#door-energy-two")];
 const doorPigmentSwatches = [document.querySelector("#door-pigment-one"), document.querySelector("#door-pigment-two")];
+const predatorReadout = document.querySelector("#predator-readout");
+const predatorStatus = document.querySelector("#predator-status");
+const predatorMeter = document.querySelector("#predator-meter");
+const predatorMeterFill = document.querySelector("#predator-meter-fill");
+const predatorHint = document.querySelector("#predator-hint");
 const stageGuide = document.querySelector("#stage-guide");
 const guideStep = document.querySelector("#guide-step");
 const guideTitle = document.querySelector("#guide-title");
@@ -52,6 +57,11 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || doorNames.some((label) => !label)
   || doorEnergyLabels.some((label) => !label)
   || doorPigmentSwatches.some((swatch) => !swatch)
+  || !predatorReadout
+  || !predatorStatus
+  || !predatorMeter
+  || !predatorMeterFill
+  || !predatorHint
   || !stageGuide
   || !guideStep
   || !guideTitle
@@ -84,7 +94,7 @@ const tutorialSteps = [
   },
   {
     title: "Match a pigment",
-    copy: "Press C or SHIFT PIGMENT until Sol turns Glacial. Matching pigment attunes a node; an ember charge links it.",
+    copy: "Press C or SHIFT PIGMENT until Sol turns Glacial. It attunes nodes and keeps the Predator Eyes meter calm.",
   },
   {
     title: "Collect embers",
@@ -100,6 +110,15 @@ const tutorialSteps = [
   },
 ];
 
+const predatorMessages = {
+  hidden: "The eyes are scanning the canopy. Glacial pigment is safest nearby.",
+  camouflaged: "Glacial pigment blends into the canopy and calms the eyes.",
+  watching: "The eyes are watching. Shift to Glacial or move farther away.",
+  alert: "Detection is rising. Glacial camouflage or distance will calm the eyes.",
+  spotted: "Spotted! There is no penalty in Level 1; shift to Glacial or move away.",
+  settling: "The eyes are losing track of Sol.",
+};
+
 const scene = {
   width: 0,
   height: 0,
@@ -107,6 +126,14 @@ const scene = {
   selectedLevel: "canopy",
   guidedStage: false,
   stageComplete: false,
+  predator: {
+    enabled: false,
+    position: 0.76,
+    camouflagePigmentIndex: 2,
+    detection: 0,
+    state: "hidden",
+    lastUpdate: 0,
+  },
   tutorial: {
     active: false,
     step: 0,
@@ -532,6 +559,21 @@ function updatePigmentReadout() {
 function setupThermophileNetwork() {
   scene.guidedStage = scene.selectedLevel === "canopy";
   scene.stageComplete = false;
+  scene.predator = {
+    enabled: scene.guidedStage,
+    position: 0.76,
+    camouflagePigmentIndex: 2,
+    detection: 0,
+    state: "hidden",
+    lastUpdate: performance.now(),
+  };
+  predatorReadout.hidden = !scene.guidedStage;
+  predatorReadout.dataset.state = "hidden";
+  predatorStatus.textContent = "HIDDEN";
+  predatorStatus.dataset.state = "hidden";
+  predatorMeterFill.style.width = "0%";
+  predatorMeter.setAttribute("aria-valuenow", "0");
+  predatorHint.textContent = "Glacial pigment helps Sol blend into the canopy.";
   scene.tutorial = {
     active: scene.guidedStage,
     step: 0,
@@ -686,6 +728,86 @@ function drawPlatforms() {
   }
 }
 
+function drawPredatorEyes(timestamp) {
+  const predator = scene.predator;
+  if (!predator.enabled) {
+    return;
+  }
+
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const time = reducedMotion.matches ? 0 : timestamp / 1000;
+  const x = getSceneX(predator.position);
+  const y = scene.height * 0.35 + Math.sin(time * 0.45) * 2 * scale;
+  const worldSpan = scene.width - 270 * scale;
+  const playerGaze = Math.max(-1, Math.min(1, (scene.player.x - x) / (worldSpan * 0.22)));
+  const tracking = predator.state === "watching" || predator.state === "alert" || predator.state === "spotted";
+  const gaze = tracking ? playerGaze : Math.sin(time * 0.7) * 0.4;
+  const blinkWave = (Math.sin(time * 0.55 + 0.8) + 1) / 2;
+  const blink = !reducedMotion.matches && blinkWave > 0.985 ? (blinkWave - 0.985) / 0.015 : 0;
+  const eyeColor = predator.state === "alert" || predator.state === "spotted"
+    ? "#ff8c70"
+    : predator.state === "watching"
+      ? "#f5cf7a"
+      : pigments[predator.camouflagePigmentIndex].color;
+  const eyeHeight = 8 * scale * (1 - blink * 0.9);
+
+  context.save();
+  context.fillStyle = "#10251e";
+  context.shadowColor = `${eyeColor}80`;
+  context.shadowBlur = predator.state === "hidden" ? 6 : 14;
+  context.beginPath();
+  context.ellipse(x, y, 34 * scale, 19 * scale, 0, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = 0;
+
+  context.strokeStyle = "#365848";
+  context.lineWidth = 3 * scale;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(x - 31 * scale, y + 9 * scale);
+  context.quadraticCurveTo(x - 42 * scale, y - 10 * scale, x - 49 * scale, y - 13 * scale);
+  context.moveTo(x + 31 * scale, y + 9 * scale);
+  context.quadraticCurveTo(x + 42 * scale, y - 10 * scale, x + 49 * scale, y - 13 * scale);
+  context.stroke();
+
+  for (const side of [-1, 1]) {
+    const eyeX = x + side * 12 * scale;
+    context.fillStyle = "#17271f";
+    context.beginPath();
+    context.ellipse(eyeX, y, 9 * scale, 8.5 * scale, 0, 0, Math.PI * 2);
+    context.fill();
+    context.save();
+    context.beginPath();
+    context.ellipse(eyeX, y, 7 * scale, eyeHeight, 0, 0, Math.PI * 2);
+    context.clip();
+    context.fillStyle = "#e3e7d0";
+    context.beginPath();
+    context.ellipse(eyeX, y, 6.5 * scale, 7 * scale, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = eyeColor;
+    context.beginPath();
+    context.arc(eyeX + gaze * 3 * scale, y, 4 * scale, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#101713";
+    context.beginPath();
+    context.arc(eyeX + gaze * 3 * scale, y, 1.8 * scale, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#fffbe5";
+    context.beginPath();
+    context.arc(eyeX + gaze * 3 * scale - 1.2 * scale, y - 1.5 * scale, 1 * scale, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  if (predator.state === "watching" || predator.state === "alert" || predator.state === "spotted") {
+    context.fillStyle = eyeColor;
+    context.font = `700 ${12 * scale}px sans-serif`;
+    context.textAlign = "center";
+    context.fillText(predator.state === "watching" ? "?" : "!", x, y - 24 * scale);
+  }
+  context.restore();
+}
+
 function getNetworkNodeX(node) {
   return getSceneX(node.position);
 }
@@ -830,6 +952,49 @@ function updateAuxiliaryDoors(timestamp) {
   if (doorStatus.dataset.state !== state || doorStatus.textContent !== label) {
     doorStatus.dataset.state = state;
     doorStatus.textContent = label;
+  }
+}
+
+function updatePredatorThreat(timestamp) {
+  const predator = scene.predator;
+  if (!predator.enabled) {
+    return;
+  }
+
+  const deltaTime = Math.min(Math.max((timestamp - predator.lastUpdate) / 1000, 0), 0.05);
+  const player = scene.player;
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const worldSpan = scene.width - 270 * scale;
+  const inRange = Math.abs(player.x - getSceneX(predator.position)) <= worldSpan * 0.22;
+  const camouflaged = player.pigmentIndex === predator.camouflagePigmentIndex;
+  predator.lastUpdate = timestamp;
+
+  if (inRange && !camouflaged) {
+    predator.detection = Math.min(100, predator.detection + deltaTime * 9);
+  } else {
+    predator.detection = Math.max(0, predator.detection - deltaTime * (camouflaged ? 24 : 13));
+  }
+
+  if (inRange && camouflaged) {
+    predator.state = "camouflaged";
+  } else if (inRange) {
+    predator.state = predator.detection >= 100
+      ? "spotted"
+      : predator.detection >= 62 ? "alert" : "watching";
+  } else {
+    predator.state = predator.detection > 0 ? "settling" : "hidden";
+  }
+
+  const roundedDetection = Math.round(predator.detection);
+  if (predatorStatus.dataset.state !== predator.state) {
+    predatorStatus.dataset.state = predator.state;
+    predatorReadout.dataset.state = predator.state;
+    predatorStatus.textContent = predator.state.toUpperCase();
+    predatorHint.textContent = predatorMessages[predator.state];
+  }
+  predatorMeterFill.style.width = `${roundedDetection}%`;
+  if (predatorMeter.getAttribute("aria-valuenow") !== String(roundedDetection)) {
+    predatorMeter.setAttribute("aria-valuenow", String(roundedDetection));
   }
 }
 
@@ -1393,9 +1558,11 @@ function render(timestamp) {
       updateEnergySources(timestamp);
       updateThermophileNetwork();
       updateAuxiliaryDoors(timestamp);
+      updatePredatorThreat(timestamp);
     }
     updateGuidedObjective();
     drawPlatforms();
+    drawPredatorEyes(timestamp);
     drawEnergyEmbers(timestamp);
     drawAuxiliaryDoors(timestamp);
     drawThermophileNetwork(timestamp);

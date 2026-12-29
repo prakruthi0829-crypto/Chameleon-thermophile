@@ -160,6 +160,16 @@
             <span>AUXILIARY DOORS</span>
             <strong id="door-status" data-state="sealed">0 / 2 SEALED</strong>
           </div>
+          <div class="predator-readout" id="predator-readout" hidden>
+            <div class="predator-heading">
+              <span>PREDATOR EYES</span>
+              <strong id="predator-status" data-state="hidden" aria-live="polite">HIDDEN</strong>
+            </div>
+            <div class="predator-meter" id="predator-meter" role="progressbar" aria-label="Predator detection" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="predator-meter-fill"></span>
+            </div>
+            <p id="predator-hint">Glacial pigment helps Sol blend into the canopy.</p>
+          </div>
           <div class="door-requirements" id="door-requirements" role="group" aria-label="Door network energy requirements">
             <div class="door-requirement" id="door-row-one">
               <span><i id="door-pigment-one" aria-hidden="true"></i><span id="door-name-one">WEST GATE · GLACIAL</span></span>
@@ -202,6 +212,7 @@
         <li><span>01</span><div><strong>Choose a habitat</strong><p>Pick a destination to set the scene for your expedition.</p></div></li>
         <li><span>02</span><div><strong>Move and jump</strong><p>Use A/D, arrow keys, or hold the on-screen arrows. Press Space/↑ or click jump.</p></div></li>
         <li><span>03</span><div><strong>Power the network</strong><p>Match and charge connected nodes. Their auxiliary doors open once each network pair has enough energy.</p></div></li>
+        <li><span>04</span><div><strong>Blend into the canopy</strong><p>In Level 1, Glacial pigment calms the predator eyes. Detection is slow and being spotted has no penalty.</p></div></li>
       </ol>
       <button class="play-button dialog-play" id="dialog-play" type="button"><span>GOT IT</span><span class="play-arrow" aria-hidden="true">→</span></button>
     </dialog>
