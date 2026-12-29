@@ -976,6 +976,36 @@ kbd {
   box-shadow: 0 0 12px #a6ee9b;
 }
 
+.ember-readout {
+  display: flex;
+  min-height: 27px;
+  align-items: center;
+  gap: 0.5rem;
+  color: #829287;
+  font-size: 0.53rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.ember-icon {
+  color: #ffad70;
+  font-size: 0.8rem;
+  text-shadow: 0 0 9px rgb(255 157 93 / 65%);
+}
+
+.ember-readout strong {
+  min-width: 24px;
+  margin-left: auto;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid rgb(245 168 136 / 24%);
+  border-radius: 3px;
+  background: rgb(245 168 136 / 8%);
+  color: #ffc391;
+  font-family: var(--display);
+  font-size: 0.7rem;
+  text-align: center;
+}
+
 .network-readout {
   margin-bottom: 0.8rem;
   padding-top: 0.45rem;
@@ -1005,6 +1035,11 @@ kbd {
   border-color: rgb(200 170 255 / 54%);
   background: rgb(200 170 255 / 9%);
   color: #d7bcff;
+}
+
+.network-state[data-state="needs-energy"] {
+  border-color: rgb(245 168 136 / 35%);
+  color: #ffc391;
 }
 
 .game-actions {

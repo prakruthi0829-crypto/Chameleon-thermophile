@@ -128,7 +128,7 @@
         <div class="game-panel">
           <div class="eyebrow"><span class="eyebrow-line"></span> EXPEDITION STARTED</div>
           <h2 id="game-status-title">Welcome to<br><span id="active-level-name">Verdant Canopy</span></h2>
-          <p>Match Sol’s pigment to a node, then move close to link it. Move with <kbd>A</kbd> <kbd>D</kbd> or hold the arrow controls; jump with <kbd>SPACE</kbd>.</p>
+          <p>Collect ember sparks for energy. Match Sol’s pigment, then move close to a node to spend one charge and link it.</p>
           <div class="player-readout" aria-live="polite">
             <span>PLAYER STATE</span>
             <strong id="player-state">IDLE</strong>
@@ -137,6 +137,11 @@
             <span>PIGMENT</span>
             <span class="pigment-swatch" id="pigment-swatch" aria-hidden="true"></span>
             <strong id="pigment-name">Verdant</strong>
+          </div>
+          <div class="ember-readout" aria-live="polite">
+            <span class="ember-icon" aria-hidden="true">✦</span>
+            <span>EMBER ENERGY</span>
+            <strong id="ember-energy">0</strong>
           </div>
           <div class="network-readout" aria-live="polite">
             <span>THERMOPHILE NETWORK</span>
@@ -174,7 +179,7 @@
       <ol class="instruction-list">
         <li><span>01</span><div><strong>Choose a habitat</strong><p>Pick a destination to set the scene for your expedition.</p></div></li>
         <li><span>02</span><div><strong>Move and jump</strong><p>Use A/D, arrow keys, or hold the on-screen arrows. Press Space/↑ or click jump.</p></div></li>
-        <li><span>03</span><div><strong>Link the network</strong><p>Press C or use SHIFT PIGMENT to match a node’s color, then move close to activate it.</p></div></li>
+        <li><span>03</span><div><strong>Power the network</strong><p>Collect ember sparks, match a node’s color, then move close to transfer one charge and link it.</p></div></li>
       </ol>
       <button class="play-button dialog-play" id="dialog-play" type="button"><span>GOT IT</span><span class="play-arrow" aria-hidden="true">→</span></button>
     </dialog>

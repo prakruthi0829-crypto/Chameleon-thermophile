@@ -18,6 +18,7 @@ const colorShiftButton = document.querySelector("#color-shift-button");
 const jumpButton = document.querySelector("#jump-button");
 const pigmentName = document.querySelector("#pigment-name");
 const pigmentSwatch = document.querySelector("#pigment-swatch");
+const emberEnergyLabel = document.querySelector("#ember-energy");
 const networkProgress = document.querySelector("#network-progress");
 const networkStateLabel = document.querySelector("#network-state");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -31,6 +32,7 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !(jumpButton instanceof HTMLButtonElement)
   || !pigmentName
   || !pigmentSwatch
+  || !emberEnergyLabel
   || !networkProgress
   || !networkStateLabel) {
   throw new Error("The game menu could not be initialized.");
@@ -55,6 +57,7 @@ const scene = {
   playing: false,
   selectedLevel: "canopy",
   nodes: [],
+  embers: [],
   networkState: "dormant",
   particles: Array.from({ length: 58 }, () => ({
     x: Math.random(),
@@ -73,6 +76,7 @@ const scene = {
     facing: 1,
     hue: pigments[0].hue,
     pigmentIndex: 0,
+    emberEnergy: 0,
     walkCycle: 0,
     lastUpdate: 0,
     state: "idle",
@@ -432,12 +436,50 @@ function setupThermophileNetwork() {
   networkProgress.textContent = `0 / ${scene.nodes.length} LINKED`;
   networkStateLabel.textContent = "DORMANT";
   networkStateLabel.dataset.state = "dormant";
+  scene.player.emberEnergy = 0;
+  setupEmberSources();
+  updateEmberReadout();
+}
+
+function setupEmberSources() {
+  const positions = [0.18, 0.31, 0.45, 0.59, 0.74, 0.82];
+  scene.embers = positions.map((position, index) => ({
+    position,
+    phase: index * 1.4,
+    collected: false,
+  }));
+}
+
+function getSceneX(position) {
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const inset = 135 * scale;
+  return inset + (scene.width - inset * 2) * position;
 }
 
 function getNetworkNodeX(node) {
+  return getSceneX(node.position);
+}
+
+function updateEmberReadout() {
+  emberEnergyLabel.textContent = String(scene.player.emberEnergy);
+}
+
+function updateEnergySources() {
+  const player = scene.player;
   const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
-  const inset = 135 * scale;
-  return inset + (scene.width - inset * 2) * node.position;
+
+  for (const ember of scene.embers) {
+    if (ember.collected
+      || !player.grounded
+      || Math.abs(player.x - getSceneX(ember.position)) > 36 * scale) {
+      continue;
+    }
+
+    ember.collected = true;
+    player.emberEnergy += 1;
+    updateEmberReadout();
+    playTone(650 + Math.min(player.emberEnergy, 4) * 55);
+  }
 }
 
 function updateThermophileNetwork() {
@@ -452,26 +494,35 @@ function updateThermophileNetwork() {
     }
 
     const pigmentMatches = player.pigmentIndex === node.pigmentIndex;
-    node.state = pigmentMatches ? "attuned" : "dormant";
+    node.state = "dormant";
+    if (pigmentMatches) {
+      node.state = player.emberEnergy > 0 ? "attuned" : "needs-energy";
+    }
     if (!pigmentMatches
       || !player.grounded
+      || player.emberEnergy <= 0
       || Math.abs(player.x - getNetworkNodeX(node)) > 68 * scale) {
       continue;
     }
 
+    player.emberEnergy -= 1;
+    updateEmberReadout();
     node.linked = true;
     node.state = "linked";
     newLinks += 1;
   }
 
   const linkedCount = scene.nodes.filter((node) => node.linked).length;
-  const nextNetworkState = linkedCount === scene.nodes.length
-    ? "synchronized"
-    : linkedCount > 0
-      ? "flowing"
-      : scene.nodes.some((node) => node.state === "attuned")
-        ? "attuned"
-        : "dormant";
+  let nextNetworkState = "dormant";
+  if (linkedCount === scene.nodes.length) {
+    nextNetworkState = "synchronized";
+  } else if (linkedCount > 0) {
+    nextNetworkState = "flowing";
+  } else if (scene.nodes.some((node) => node.state === "attuned")) {
+    nextNetworkState = "attuned";
+  } else if (scene.nodes.some((node) => node.state === "needs-energy")) {
+    nextNetworkState = "needs-energy";
+  }
 
   if (newLinks > 0) {
     networkProgress.textContent = `${linkedCount} / ${scene.nodes.length} LINKED`;
@@ -482,6 +533,44 @@ function updateThermophileNetwork() {
     scene.networkState = nextNetworkState;
     networkStateLabel.textContent = nextNetworkState.toUpperCase();
     networkStateLabel.dataset.state = nextNetworkState;
+  }
+}
+
+function drawEnergyEmbers(timestamp) {
+  const groundY = scene.height * 0.78;
+  const time = reducedMotion.matches ? 0 : timestamp / 1000;
+
+  for (const ember of scene.embers) {
+    if (ember.collected) {
+      continue;
+    }
+
+    const x = getSceneX(ember.position);
+    const y = groundY - 34 + Math.sin(time * 2 + ember.phase) * 4;
+    const glow = context.createRadialGradient(x, y, 0, x, y, 35);
+    glow.addColorStop(0, "#ffb46b85");
+    glow.addColorStop(1, "#ff8c4700");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(x, y, 35, 0, Math.PI * 2);
+    context.fill();
+
+    context.save();
+    context.translate(x, y);
+    context.rotate(Math.PI / 4 + Math.sin(time + ember.phase) * 0.12);
+    context.shadowColor = "#ffad70";
+    context.shadowBlur = 14;
+    const core = context.createLinearGradient(-9, -9, 9, 9);
+    core.addColorStop(0, "#fff3c2");
+    core.addColorStop(0.45, "#ffb86b");
+    core.addColorStop(1, "#e96743");
+    context.fillStyle = core;
+    context.fillRect(-8, -8, 16, 16);
+    context.shadowBlur = 0;
+    context.strokeStyle = "rgb(255 235 186 / 82%)";
+    context.lineWidth = 1;
+    context.strokeRect(-8, -8, 16, 16);
+    context.restore();
   }
 }
 
@@ -560,8 +649,8 @@ function drawNetworkVine(first, second, index, groundY, time) {
   const control = { x: (firstX + secondX) / 2, y: groundY - 105 - (index % 2) * 15 };
   const firstPigment = pigments[first.pigmentIndex];
   const secondPigment = pigments[second.pigmentIndex];
-  const firstActive = first.state !== "dormant";
-  const secondActive = second.state !== "dormant";
+  const firstActive = first.state === "linked" || first.state === "attuned";
+  const secondActive = second.state === "linked" || second.state === "attuned";
   const energized = firstActive || secondActive;
   const vine = () => {
     context.beginPath();
@@ -761,7 +850,9 @@ function render(timestamp) {
   drawBackground(timestamp);
   if (scene.playing) {
     updatePlayer(timestamp);
+    updateEnergySources();
     updateThermophileNetwork();
+    drawEnergyEmbers(timestamp);
     drawThermophileNetwork(timestamp);
     drawChameleon(timestamp);
   }
