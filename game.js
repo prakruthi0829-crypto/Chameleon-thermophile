@@ -16,6 +16,9 @@ const volumeControl = document.querySelector("#volume-control");
 const playerState = document.querySelector("#player-state");
 const colorShiftButton = document.querySelector("#color-shift-button");
 const jumpButton = document.querySelector("#jump-button");
+const pigmentName = document.querySelector("#pigment-name");
+const pigmentSwatch = document.querySelector("#pigment-swatch");
+const networkProgress = document.querySelector("#network-progress");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
@@ -24,7 +27,10 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !(volumeControl instanceof HTMLInputElement)
   || !playerState
   || !(colorShiftButton instanceof HTMLButtonElement)
-  || !(jumpButton instanceof HTMLButtonElement)) {
+  || !(jumpButton instanceof HTMLButtonElement)
+  || !pigmentName
+  || !pigmentSwatch
+  || !networkProgress) {
   throw new Error("The game menu could not be initialized.");
 }
 
@@ -34,11 +40,19 @@ const levels = {
   vent: { number: "03", name: "Thermal Vents", color: "#65b6a5" },
 };
 
+const pigments = [
+  { name: "Verdant", hue: 118, color: "#a6ee9b" },
+  { name: "Ember", hue: 25, color: "#f5a888" },
+  { name: "Glacial", hue: 174, color: "#6ce7d1" },
+  { name: "Orchid", hue: 270, color: "#c890ed" },
+];
+
 const scene = {
   width: 0,
   height: 0,
   playing: false,
   selectedLevel: "canopy",
+  nodes: [],
   particles: Array.from({ length: 58 }, () => ({
     x: Math.random(),
     y: Math.random(),
@@ -54,9 +68,8 @@ const scene = {
     velocityY: 0,
     grounded: true,
     facing: 1,
-    hue: 130,
-    hueOffset: 0,
-    targetHueOffset: 0,
+    hue: pigments[0].hue,
+    pigmentIndex: 0,
     walkCycle: 0,
     lastUpdate: 0,
     state: "idle",
@@ -351,9 +364,9 @@ function updatePlayer(timestamp) {
     setPlayerState("idle");
   }
 
-  const hueDifference = ((player.targetHueOffset - player.hueOffset + 540) % 360) - 180;
-  player.hueOffset = (player.hueOffset + hueDifference * Math.min(deltaTime * 4, 1) + 360) % 360;
-  player.hue = (time * 24 + player.hueOffset) % 360;
+  const targetHue = pigments[player.pigmentIndex].hue;
+  const hueDifference = ((targetHue - player.hue + 540) % 360) - 180;
+  player.hue = (player.hue + hueDifference * Math.min(deltaTime * 5, 1) + 360) % 360;
 }
 
 function resolvePlayerCollisions(player, nextX, nextY, scale) {
@@ -391,8 +404,128 @@ function jumpPlayer() {
 }
 
 function shiftPlayerColor() {
-  scene.player.targetHueOffset = (scene.player.targetHueOffset + 90) % 360;
-  playTone(590);
+  scene.player.pigmentIndex = (scene.player.pigmentIndex + 1) % pigments.length;
+  updatePigmentReadout();
+  playTone(460 + scene.player.pigmentIndex * 90);
+}
+
+function updatePigmentReadout() {
+  const pigment = pigments[scene.player.pigmentIndex];
+  pigmentName.textContent = pigment.name;
+  pigmentSwatch.style.backgroundColor = pigment.color;
+  pigmentSwatch.style.boxShadow = `0 0 12px ${pigment.color}`;
+}
+
+function setupThermophileNetwork() {
+  const positions = [0.1, 0.36, 0.63, 0.9];
+  const pigmentOrder = [2, 3, 1, 0];
+  scene.nodes = positions.map((position, index) => ({
+    position,
+    pigmentIndex: pigmentOrder[index],
+    linked: false,
+  }));
+  networkProgress.textContent = `0 / ${scene.nodes.length} LINKED`;
+}
+
+function getNetworkNodeX(node) {
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const inset = 135 * scale;
+  return inset + (scene.width - inset * 2) * node.position;
+}
+
+function updateThermophileNetwork() {
+  const player = scene.player;
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  let newLinks = 0;
+
+  for (const node of scene.nodes) {
+    if (node.linked
+      || !player.grounded
+      || player.pigmentIndex !== node.pigmentIndex
+      || Math.abs(player.x - getNetworkNodeX(node)) > 68 * scale) {
+      continue;
+    }
+    node.linked = true;
+    newLinks += 1;
+  }
+
+  if (newLinks > 0) {
+    const linkedCount = scene.nodes.filter((node) => node.linked).length;
+    networkProgress.textContent = `${linkedCount} / ${scene.nodes.length} LINKED`;
+    playTone(790 + linkedCount * 75);
+  }
+}
+
+function drawThermophileNetwork(timestamp) {
+  const groundY = scene.height * 0.78;
+  const time = reducedMotion.matches ? 0 : timestamp / 1000;
+
+  context.save();
+  for (let index = 0; index < scene.nodes.length - 1; index += 1) {
+    const first = scene.nodes[index];
+    const second = scene.nodes[index + 1];
+    const firstX = getNetworkNodeX(first);
+    const secondX = getNetworkNodeX(second);
+    context.beginPath();
+    context.moveTo(firstX, groundY - 45);
+    context.quadraticCurveTo((firstX + secondX) / 2, groundY - 90, secondX, groundY - 45);
+    context.setLineDash([3, 8]);
+    context.lineWidth = first.linked && second.linked ? 2 : 1;
+    context.strokeStyle = first.linked && second.linked
+      ? `${pigments[first.pigmentIndex].color}b0`
+      : "rgb(145 193 174 / 20%)";
+    context.stroke();
+  }
+  context.setLineDash([]);
+
+  scene.nodes.forEach((node, index) => {
+    const x = getNetworkNodeX(node);
+    const y = groundY - 47;
+    const pigment = pigments[node.pigmentIndex];
+    const pulse = reducedMotion.matches ? 0 : (Math.sin(time * 2.2 + index) + 1) * 0.5;
+    const radius = node.linked ? 14 : 11 + pulse * 2;
+    const halo = context.createRadialGradient(x, y, 0, x, y, node.linked ? 43 : 35);
+    halo.addColorStop(0, `${pigment.color}${node.linked ? "65" : "34"}`);
+    halo.addColorStop(1, `${pigment.color}00`);
+
+    context.fillStyle = halo;
+    context.beginPath();
+    context.arc(x, y, node.linked ? 43 : 35, 0, Math.PI * 2);
+    context.fill();
+
+    context.beginPath();
+    context.moveTo(x, groundY - 3);
+    context.lineTo(x, y + radius);
+    context.strokeStyle = `${pigment.color}78`;
+    context.lineWidth = 2;
+    context.stroke();
+
+    context.fillStyle = "#13211d";
+    context.beginPath();
+    context.ellipse(x, groundY, 20, 6, 0, 0, Math.PI * 2);
+    context.fill();
+
+    const orb = context.createRadialGradient(x - 4, y - 5, 1, x, y, radius);
+    orb.addColorStop(0, "#f5ffe8");
+    orb.addColorStop(0.24, pigment.color);
+    orb.addColorStop(1, node.linked ? pigment.color : "#29423b");
+    context.fillStyle = orb;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+    context.lineWidth = 1.5;
+    context.strokeStyle = node.linked ? "#f5ffe8" : `${pigment.color}b0`;
+    context.stroke();
+
+    if (node.linked) {
+      context.fillStyle = "#10201b";
+      context.font = "bold 12px system-ui, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("✓", x, y + 1);
+    }
+  });
+  context.restore();
 }
 
 function drawChameleon(timestamp) {
@@ -543,6 +676,8 @@ function render(timestamp) {
   drawBackground(timestamp);
   if (scene.playing) {
     updatePlayer(timestamp);
+    updateThermophileNetwork();
+    drawThermophileNetwork(timestamp);
     drawChameleon(timestamp);
   }
   window.requestAnimationFrame(render);
@@ -604,6 +739,8 @@ function startExpedition() {
   player.grounded = true;
   player.lastUpdate = 0;
   player.walkCycle = 0;
+  setupThermophileNetwork();
+  updatePigmentReadout();
   setPlayerState("idle");
   activeLevelName.textContent = level.name;
   menuScreen.hidden = true;

@@ -943,6 +943,45 @@ kbd {
   font-size: 0.54rem;
 }
 
+.pigment-readout,
+.network-readout {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 0.55rem;
+  color: #829287;
+  font-size: 0.53rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.pigment-readout {
+  margin-bottom: 0.25rem;
+}
+
+.pigment-readout strong,
+.network-readout strong {
+  margin-left: auto;
+  color: #e4efdf;
+  font-size: 0.57rem;
+  letter-spacing: 0.08em;
+}
+
+.pigment-swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgb(255 255 255 / 62%);
+  border-radius: 50%;
+  background: #a6ee9b;
+  box-shadow: 0 0 12px #a6ee9b;
+}
+
+.network-readout {
+  margin-bottom: 0.8rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgb(219 234 214 / 9%);
+}
+
 .game-actions {
   display: flex;
   flex-wrap: wrap;
