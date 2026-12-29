@@ -7,6 +7,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 const context = canvas.getContext("2d");
 const menuScreen = document.querySelector("#menu-screen");
 const gameScreen = document.querySelector("#game-screen");
+const gameEndOverlay = document.querySelector("#game-end-overlay");
 const levelNumber = document.querySelector("#level-number");
 const activeLevelName = document.querySelector("#active-level-name");
 const gameModeLabel = document.querySelector("#game-mode-label");
@@ -70,7 +71,7 @@ const guideCopy = document.querySelector("#guide-copy");
 const tutorialAction = document.querySelector("#tutorial-action");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
+if (!context || !menuScreen || !gameScreen || !gameEndOverlay || !levelNumber || !activeLevelName
 || !gameModeLabel
   || !gameStatusCopy
 || !gameFeedback
@@ -842,6 +843,7 @@ function setupThermophileNetwork() {
   stageVictory.hidden = true;
   stageGameOver.hidden = true;
   stageScoreSummary.hidden = true;
+  gameEndOverlay.hidden = true;
   updateScoreReadout();
   const advancedPredator = scene.selectedLevel === "ember" || scene.selectedLevel === "vent";
   const predatorTuning = scene.selectedLevel === "vent"
@@ -1306,6 +1308,7 @@ function damagePlayer(amount, timestamp, message, sound) {
     finalScore.textContent = String(scene.score.total);
     stageScoreSummary.hidden = false;
     stageGameOver.hidden = false;
+    gameEndOverlay.hidden = false;
     gameFeedback.hidden = true;
     scene.feedbackUntil = 0;
     tutorialAction.hidden = true;
@@ -1464,6 +1467,9 @@ function updateAuxiliaryDoors(timestamp) {
       door.activationTime = timestamp;
       spawnParticleBurst(getSceneX(door.position), scene.height * 0.78 - 62, pigments[door.pigmentIndex].color, 18, 130);
       playDoorOpeningSound();
+      if (scene.guidedStage) {
+        showGameFeedback("Both nodes linked! Head right to the glowing exit as the gate opens.", "success", timestamp, 6000);
+      }
     }
 
     if (door.state === "opening") {
@@ -1507,9 +1513,11 @@ function updatePredatorThreat(timestamp) {
   const player = scene.player;
   const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
   const worldSpan = scene.width - 270 * scale;
+  const visionRange = worldSpan * 0.22;
   const patrolX = getSceneX(predator.position);
+  const seesPlayer = Math.abs(player.x - patrolX) <= visionRange;
   if (predator.advanced) {
-    const tracking = scene.selectedLevel === "vent" && predator.detection >= predator.alertThreshold;
+    const tracking = scene.selectedLevel === "vent" && seesPlayer;
     const speed = predator.patrolSpeed * (predator.detection >= predator.alertThreshold ? 1.45 : 1);
     if (tracking) {
       const direction = Math.sign(player.x - patrolX);
@@ -1526,7 +1534,7 @@ function updatePredatorThreat(timestamp) {
     }
   }
 
-  const inRange = Math.abs(player.x - getSceneX(predator.position)) <= worldSpan * 0.22;
+  const inRange = Math.abs(player.x - getSceneX(predator.position)) <= visionRange;
   const camouflaged = player.pigmentIndex === predator.camouflagePigmentIndex;
   const moving = player.state === "walking" || !player.grounded;
   predator.lastUpdate = timestamp;
@@ -1639,6 +1647,7 @@ function completeStage() {
   finalScore.textContent = String(scene.score.total);
   stageVictory.hidden = false;
   stageScoreSummary.hidden = false;
+  gameEndOverlay.hidden = false;
   tutorialAction.hidden = true;
   setPlayerState("complete");
   document.querySelector("#victory-retry-button").focus();
@@ -1650,9 +1659,14 @@ function updateGuidedObjective() {
     return;
   }
 
-  tutorialAction.hidden = scene.stageComplete;
   const player = scene.player;
   const door = scene.doors[0];
+  if (door.state === "open" && isPlayerAtExitDoor(player, door)) {
+    completeStage();
+    return;
+  }
+
+  tutorialAction.hidden = scene.stageComplete;
   const pigment = pigments[door.pigmentIndex];
   const tutorial = scene.tutorial;
   if (tutorial.active) {
@@ -2639,13 +2653,14 @@ function startExpedition(focusSelector = "#return-button") {
   activeLevelName.textContent = level.name;
   menuScreen.hidden = true;
   gameScreen.hidden = false;
+  document.body.classList.add("is-playing");
   playTone(660);
   document.querySelector(focusSelector).focus();
   startJungleMusic();
 }
 
 function restartCurrentLevel() {
-  startExpedition("#game-status-title");
+  startExpedition("#return-button");
 }
 
 function initializeLevelSelectionFromUrl() {
@@ -2677,6 +2692,7 @@ function returnToMenu() {
   pressedKeys.clear();
   touchDirections.clear();
   gameScreen.hidden = true;
+  document.body.classList.remove("is-playing");
   menuScreen.hidden = false;
   document.querySelector("#play-button").focus();
 }

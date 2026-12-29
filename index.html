@@ -129,16 +129,35 @@
         </div>
       </section>
 
-      <section class="game-screen" id="game-screen" hidden aria-labelledby="game-status-title">
+      <section class="game-screen" id="game-screen" hidden aria-label="Chameleon Thermophile gameplay">
+        <div class="game-top-hud" role="group" aria-label="Game status and controls">
+          <div class="game-top-meters">
+            <div class="level-progress-readout">
+              <div class="hud-meter-heading"><span>LEVEL PROGRESS</span><strong id="level-progress-label">0 / 4</strong></div>
+              <div class="level-progress-meter" id="level-progress-meter" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0">
+                <span id="level-progress-fill"></span>
+              </div>
+            </div>
+            <section class="health-readout" id="health-readout" data-state="healthy" aria-label="Player health">
+              <div class="hud-meter-heading"><span>PLAYER HEALTH</span><strong id="health-status">100%</strong></div>
+              <div class="health-meter" id="health-meter" role="progressbar" aria-label="Player health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                <span id="health-meter-fill"></span>
+              </div>
+            </section>
+          </div>
+          <div class="game-actions">
+            <button class="color-shift-button" id="color-shift-button" type="button" aria-label="Shift pigment">
+              <span class="color-wheel" aria-hidden="true"></span> SHIFT PIGMENT <kbd>C</kbd>
+            </button>
+            <button class="play-button return-button" id="return-button" type="button" aria-label="Return to habitat menu">
+              <span>BACK TO MENU</span><span class="play-arrow" aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </div>
+        <div class="game-feedback" id="game-feedback" role="status" aria-live="assertive" hidden></div>
         <div class="game-panel">
           <div class="eyebrow"><span class="eyebrow-line"></span> <span id="game-mode-label">EXPEDITION STARTED</span></div>
           <h2 id="game-status-title" tabindex="-1">Welcome to<br><span id="active-level-name">Verdant Canopy</span></h2>
-          <div class="level-progress-readout">
-            <div class="hud-meter-heading"><span>LEVEL PROGRESS</span><strong id="level-progress-label">0 / 4</strong></div>
-            <div class="level-progress-meter" id="level-progress-meter" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0">
-              <span id="level-progress-fill"></span>
-            </div>
-          </div>
           <div class="stage-guide" id="stage-guide" hidden aria-live="polite">
             <span class="guide-step" id="guide-step">01</span>
             <div>
@@ -150,46 +169,11 @@
               <button class="tutorial-action" id="tutorial-action" type="button">START TUTORIAL</button>
             </div>
           </div>
-          <section class="stage-victory" id="stage-victory" hidden aria-labelledby="victory-title" aria-live="assertive">
-            <span class="eyebrow-line"></span>
-            <h3 id="victory-title">LEVEL 01 COMPLETE</h3>
-            <p id="victory-copy">You reached the auxiliary exit.</p>
-            <div class="stage-end-actions">
-              <button class="play-button" id="victory-retry-button" type="button"><span>REPLAY LEVEL</span><span class="play-arrow" aria-hidden="true">↻</span></button>
-              <button class="instructions-button" id="victory-menu-button" type="button">HABITAT SELECT</button>
-            </div>
-          </section>
-          <section class="stage-game-over" id="stage-game-over" hidden aria-labelledby="game-over-title" aria-live="assertive">
-            <span class="eyebrow-line"></span>
-            <h3 id="game-over-title">LEVEL 01 · GAME OVER</h3>
-            <p id="game-over-copy">Sol ran out of health. Retry this habitat or return to selection.</p>
-            <div class="stage-end-actions">
-              <button class="play-button" id="game-over-retry-button" type="button"><span>RETRY LEVEL</span><span class="play-arrow" aria-hidden="true">↻</span></button>
-              <button class="instructions-button" id="game-over-menu-button" type="button">HABITAT SELECT</button>
-            </div>
-          </section>
-          <section class="stage-score-summary" id="stage-score-summary" aria-label="Expedition score summary" hidden>
-            <div class="victory-total"><span>FINAL SCORE</span><strong id="final-score">0</strong></div>
-            <div class="victory-breakdown">
-              <span>Embers <strong id="score-embers">0</strong></span>
-              <span>Nodes <strong id="score-nodes">0</strong></span>
-              <span>Exit <strong id="score-exit">0</strong></span>
-              <span>Spare energy <strong id="score-bonus">0</strong></span>
-            </div>
-            <p>100 per ember, 250 per node, 500 for the exit, plus 50 per spare charge.</p>
-          </section>
           <p id="game-status-copy">Collect embers, match the network’s pigment, and approach its nodes to transfer energy.</p>
-          <div class="game-feedback" id="game-feedback" role="status" aria-live="assertive" hidden></div>
           <div class="player-readout" aria-live="polite">
             <span>PLAYER STATE</span>
             <strong id="player-state">IDLE</strong>
           </div>
-          <section class="health-readout" id="health-readout" data-state="healthy" aria-label="Player health">
-            <div class="hud-meter-heading"><span>PLAYER HEALTH</span><strong id="health-status">100%</strong></div>
-            <div class="health-meter" id="health-meter" role="progressbar" aria-label="Player health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-              <span id="health-meter-fill"></span>
-            </div>
-          </section>
           <div class="pigment-readout">
             <span>PIGMENT</span>
             <span class="pigment-swatch" id="pigment-swatch" aria-hidden="true"></span>
@@ -252,14 +236,36 @@
               </div>
             </div>
           </div>
-          <div class="game-actions">
-            <button class="color-shift-button" id="color-shift-button" type="button">
-              <span class="color-wheel" aria-hidden="true"></span> SHIFT PIGMENT <kbd>C</kbd>
-            </button>
-            <button class="play-button return-button" id="return-button" type="button">
-              <span>BACK TO MENU</span><span class="play-arrow" aria-hidden="true">↗</span>
-            </button>
-          </div>
+        </div>
+        <div class="game-end-overlay" id="game-end-overlay" hidden>
+          <section class="stage-victory" id="stage-victory" hidden aria-labelledby="victory-title" aria-live="assertive">
+            <span class="eyebrow-line"></span>
+            <h3 id="victory-title">LEVEL 01 COMPLETE</h3>
+            <p id="victory-copy">You reached the auxiliary exit.</p>
+            <div class="stage-end-actions">
+              <button class="play-button" id="victory-retry-button" type="button"><span>REPLAY LEVEL</span><span class="play-arrow" aria-hidden="true">↻</span></button>
+              <button class="instructions-button" id="victory-menu-button" type="button">HABITAT SELECT</button>
+            </div>
+          </section>
+          <section class="stage-game-over" id="stage-game-over" hidden aria-labelledby="game-over-title" aria-live="assertive">
+            <span class="eyebrow-line"></span>
+            <h3 id="game-over-title">LEVEL 01 · GAME OVER</h3>
+            <p id="game-over-copy">Sol ran out of health. Retry this habitat or return to selection.</p>
+            <div class="stage-end-actions">
+              <button class="play-button" id="game-over-retry-button" type="button"><span>RETRY LEVEL</span><span class="play-arrow" aria-hidden="true">↻</span></button>
+              <button class="instructions-button" id="game-over-menu-button" type="button">HABITAT SELECT</button>
+            </div>
+          </section>
+          <section class="stage-score-summary" id="stage-score-summary" aria-label="Expedition score summary" hidden>
+            <div class="victory-total"><span>FINAL SCORE</span><strong id="final-score">0</strong></div>
+            <div class="victory-breakdown">
+              <span>Embers <strong id="score-embers">0</strong></span>
+              <span>Nodes <strong id="score-nodes">0</strong></span>
+              <span>Exit <strong id="score-exit">0</strong></span>
+              <span>Spare energy <strong id="score-bonus">0</strong></span>
+            </div>
+            <p>100 per ember, 250 per node, 500 for the exit, plus 50 per spare charge.</p>
+          </section>
         </div>
         <div class="movement-controls" role="group" aria-label="Mouse and touch movement controls">
           <button class="control-button" type="button" data-direction="-1" aria-label="Walk left">←</button>
