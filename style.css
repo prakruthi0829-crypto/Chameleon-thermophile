@@ -1072,6 +1072,45 @@ kbd {
   text-shadow: 0 0 10px rgb(183 220 141 / 42%);
 }
 
+.door-requirements {
+  display: grid;
+  margin: -0.3rem 0 0.9rem;
+  gap: 0.35rem;
+}
+
+.door-requirement {
+  display: flex;
+  min-height: 23px;
+  align-items: center;
+  justify-content: space-between;
+  color: #9aa99b;
+  font-size: 0.48rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.door-requirement span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.door-requirement i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 50%;
+  background: #6ce7d1;
+  box-shadow: 0 0 8px #6ce7d1;
+}
+
+.door-requirement strong {
+  color: #d3ded1;
+  font-family: var(--display);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+}
+
 .game-actions {
   display: flex;
   flex-wrap: wrap;

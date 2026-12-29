@@ -22,6 +22,10 @@ const emberEnergyLabel = document.querySelector("#ember-energy");
 const networkProgress = document.querySelector("#network-progress");
 const networkStateLabel = document.querySelector("#network-state");
 const doorStatus = document.querySelector("#door-status");
+const westDoorEnergy = document.querySelector("#west-door-energy");
+const eastDoorEnergy = document.querySelector("#east-door-energy");
+const westDoorPigment = document.querySelector("#west-door-pigment");
+const eastDoorPigment = document.querySelector("#east-door-pigment");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
@@ -36,7 +40,11 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !emberEnergyLabel
   || !networkProgress
   || !networkStateLabel
-  || !doorStatus) {
+  || !doorStatus
+  || !westDoorEnergy
+  || !eastDoorEnergy
+  || !westDoorPigment
+  || !eastDoorPigment) {
   throw new Error("The game menu could not be initialized.");
 }
 
@@ -428,17 +436,18 @@ function updatePigmentReadout() {
 
 function setupThermophileNetwork() {
   const positions = [0.1, 0.36, 0.63, 0.9];
-  const pigmentOrder = [2, 3, 1, 0];
+  const doorOrder = [0, 0, 1, 1];
+  scene.doors = [
+    { name: "West Gate", position: 0, nodeIndices: [0, 1], pigmentIndex: 2, energy: 0, energyRequired: 2, state: "sealed", progress: 0, activationTime: 0 },
+    { name: "East Gate", position: 1, nodeIndices: [2, 3], pigmentIndex: 1, energy: 0, energyRequired: 2, state: "sealed", progress: 0, activationTime: 0 },
+  ];
   scene.nodes = positions.map((position, index) => ({
     position,
-    pigmentIndex: pigmentOrder[index],
+    doorIndex: doorOrder[index],
+    pigmentIndex: scene.doors[doorOrder[index]].pigmentIndex,
     linked: false,
     state: "dormant",
   }));
-  scene.doors = [
-    { position: 0, nodeIndices: [0, 1], state: "sealed", progress: 0, activationTime: 0 },
-    { position: 1, nodeIndices: [2, 3], state: "sealed", progress: 0, activationTime: 0 },
-  ];
   doorStatus.textContent = `0 / ${scene.doors.length} SEALED`;
   doorStatus.dataset.state = "sealed";
   scene.networkState = "dormant";
@@ -448,6 +457,7 @@ function setupThermophileNetwork() {
   scene.player.emberEnergy = 0;
   setupEmberSources();
   updateEmberReadout();
+  updateDoorEnergyReadout();
 }
 
 function setupEmberSources() {
@@ -471,6 +481,18 @@ function getNetworkNodeX(node) {
 
 function updateEmberReadout() {
   emberEnergyLabel.textContent = String(scene.player.emberEnergy);
+}
+
+function updateDoorEnergyReadout() {
+  const labels = [westDoorEnergy, eastDoorEnergy];
+  const swatches = [westDoorPigment, eastDoorPigment];
+
+  scene.doors.forEach((door, index) => {
+    const pigment = pigments[door.pigmentIndex];
+    labels[index].textContent = `${door.energy} / ${door.energyRequired}`;
+    swatches[index].style.backgroundColor = pigment.color;
+    swatches[index].style.boxShadow = `0 0 8px ${pigment.color}`;
+  });
 }
 
 function updateEnergySources() {
@@ -502,7 +524,9 @@ function updateThermophileNetwork() {
       continue;
     }
 
-    const pigmentMatches = player.pigmentIndex === node.pigmentIndex;
+    const door = scene.doors[node.doorIndex];
+    const pigmentMatches = player.pigmentIndex === node.pigmentIndex
+      && player.pigmentIndex === door.pigmentIndex;
     node.state = "dormant";
     if (pigmentMatches) {
       node.state = player.emberEnergy > 0 ? "attuned" : "needs-energy";
@@ -510,12 +534,15 @@ function updateThermophileNetwork() {
     if (!pigmentMatches
       || !player.grounded
       || player.emberEnergy <= 0
+      || door.energy >= door.energyRequired
       || Math.abs(player.x - getNetworkNodeX(node)) > 68 * scale) {
       continue;
     }
 
     player.emberEnergy -= 1;
+    door.energy += 1;
     updateEmberReadout();
+    updateDoorEnergyReadout();
     node.linked = true;
     node.state = "linked";
     newLinks += 1;
@@ -547,7 +574,8 @@ function updateThermophileNetwork() {
 
 function updateAuxiliaryDoors(timestamp) {
   for (const door of scene.doors) {
-    const networkPowered = door.nodeIndices.every((nodeIndex) => scene.nodes[nodeIndex].linked);
+    const networkPowered = door.energy >= door.energyRequired
+      && door.nodeIndices.every((nodeIndex) => scene.nodes[nodeIndex].linked);
     if (door.state === "sealed" && networkPowered) {
       door.state = reducedMotion.matches ? "open" : "opening";
       door.activationTime = timestamp;
@@ -634,9 +662,15 @@ function drawThermophileNetwork(timestamp) {
     }
   }
 
-  for (let index = 0; index < scene.nodes.length - 1; index += 1) {
-    drawNetworkVine(scene.nodes[index], scene.nodes[index + 1], index, groundY, time);
-  }
+  scene.doors.forEach((door, index) => {
+    drawNetworkVine(
+      scene.nodes[door.nodeIndices[0]],
+      scene.nodes[door.nodeIndices[1]],
+      index,
+      groundY,
+      time,
+    );
+  });
 
   scene.nodes.forEach((node, index) => {
     const x = getNetworkNodeX(node);
