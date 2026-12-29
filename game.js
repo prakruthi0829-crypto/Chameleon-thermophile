@@ -31,6 +31,7 @@ const stageGuide = document.querySelector("#stage-guide");
 const guideStep = document.querySelector("#guide-step");
 const guideTitle = document.querySelector("#guide-title");
 const guideCopy = document.querySelector("#guide-copy");
+const tutorialAction = document.querySelector("#tutorial-action");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
@@ -54,7 +55,8 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !stageGuide
   || !guideStep
   || !guideTitle
-  || !guideCopy) {
+  || !guideCopy
+  || !(tutorialAction instanceof HTMLButtonElement)) {
   throw new Error("The game menu could not be initialized.");
 }
 
@@ -71,6 +73,33 @@ const pigments = [
   { name: "Orchid", hue: 270, color: "#c890ed" },
 ];
 
+const tutorialSteps = [
+  {
+    title: "Move Sol",
+    copy: "Use A/D or ←/→, or hold the on-screen arrows, to move across the jungle.",
+  },
+  {
+    title: "Jump and land",
+    copy: "Press Space or ↑, or tap Jump, to hop onto the vine platforms.",
+  },
+  {
+    title: "Match a pigment",
+    copy: "Press C or SHIFT PIGMENT until Sol turns Glacial. Matching pigment attunes a node; an ember charge links it.",
+  },
+  {
+    title: "Collect embers",
+    copy: "Touch a glowing ember while grounded to collect a charge. Watch the ember-energy counter.",
+  },
+  {
+    title: "Activate the thermophile",
+    copy: "With Glacial selected, visit each network node in turn and transfer one ember charge to it.",
+  },
+  {
+    title: "Open the auxiliary exit",
+    copy: "Power both nodes to open the exit. Wait for the gate animation, then head right.",
+  },
+];
+
 const scene = {
   width: 0,
   height: 0,
@@ -78,6 +107,14 @@ const scene = {
   selectedLevel: "canopy",
   guidedStage: false,
   stageComplete: false,
+  tutorial: {
+    active: false,
+    step: 0,
+    stepStartedAt: 0,
+    moved: false,
+    jumped: false,
+    completed: false,
+  },
   nodes: [],
   embers: [],
   doors: [],
@@ -391,6 +428,9 @@ function updatePlayer(timestamp) {
     setPlayerState("jumping");
   } else if (direction !== 0 && player.x !== previousX) {
     player.walkCycle += deltaTime * 11;
+    if (scene.guidedStage && scene.tutorial.active) {
+      scene.tutorial.moved = true;
+    }
     setPlayerState("walking");
   } else {
     setPlayerState("idle");
@@ -469,6 +509,9 @@ function jumpPlayer() {
   player.grounded = false;
   player.platformIndex = null;
   player.velocityY = -495;
+  if (scene.guidedStage && scene.tutorial.active) {
+    scene.tutorial.jumped = true;
+  }
   setPlayerState("jumping");
   playTone(740);
 }
@@ -489,6 +532,14 @@ function updatePigmentReadout() {
 function setupThermophileNetwork() {
   scene.guidedStage = scene.selectedLevel === "canopy";
   scene.stageComplete = false;
+  scene.tutorial = {
+    active: scene.guidedStage,
+    step: 0,
+    stepStartedAt: performance.now(),
+    moved: false,
+    jumped: false,
+    completed: false,
+  };
   const platformWidth = scene.width < 360 ? 100 : 155;
   scene.platforms = scene.guidedStage
     ? [
@@ -787,9 +838,37 @@ function updateGuidedObjective() {
     return;
   }
 
+  tutorialAction.hidden = scene.stageComplete;
   const player = scene.player;
   const door = scene.doors[0];
   const pigment = pigments[door.pigmentIndex];
+  const tutorial = scene.tutorial;
+  if (tutorial.active) {
+    const stepComplete = [
+      tutorial.moved,
+      tutorial.jumped && player.grounded,
+      player.pigmentIndex === door.pigmentIndex,
+      scene.embers.some((ember) => ember.collected),
+      scene.nodes.length > 0 && scene.nodes.every((node) => node.linked),
+      door.state === "open" && performance.now() - tutorial.stepStartedAt >= 1200,
+    ];
+    if (stepComplete[tutorial.step]) {
+      tutorial.step += 1;
+      tutorial.stepStartedAt = performance.now();
+    }
+    if (tutorial.step >= tutorialSteps.length) {
+      tutorial.active = false;
+      tutorial.completed = true;
+    } else {
+      const currentStep = tutorialSteps[tutorial.step];
+      guideStep.textContent = String(tutorial.step + 1).padStart(2, "0");
+      guideTitle.textContent = currentStep.title;
+      guideCopy.textContent = currentStep.copy;
+      tutorialAction.textContent = "SKIP TUTORIAL";
+      return;
+    }
+  }
+
   let step = "01";
   let title = "Gather ember energy";
   let copy = "Collect two glowing embers. Jump onto the calm vine platforms to find more.";
@@ -838,6 +917,7 @@ function updateGuidedObjective() {
   if (guideCopy.textContent !== copy) {
     guideCopy.textContent = copy;
   }
+  tutorialAction.textContent = tutorial.completed ? "REPLAY TUTORIAL" : "START TUTORIAL";
 }
 
 function drawEnergyEmbers(timestamp) {
@@ -1412,6 +1492,24 @@ document.querySelectorAll(".level-card").forEach((button) => {
 
 document.querySelector("#play-button").addEventListener("click", startExpedition);
 document.querySelector("#return-button").addEventListener("click", returnToMenu);
+tutorialAction.addEventListener("click", () => {
+  if (!scene.guidedStage) {
+    return;
+  }
+  if (scene.tutorial.active) {
+    scene.tutorial.active = false;
+  } else {
+    scene.tutorial = {
+      active: true,
+      step: 0,
+      stepStartedAt: performance.now(),
+      moved: false,
+      jumped: false,
+      completed: false,
+    };
+  }
+  updateGuidedObjective();
+});
 colorShiftButton.addEventListener("click", shiftPlayerColor);
 jumpButton.addEventListener("click", jumpPlayer);
 
