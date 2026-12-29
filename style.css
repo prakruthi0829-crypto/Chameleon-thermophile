@@ -982,6 +982,31 @@ kbd {
   border-top: 1px solid rgb(219 234 214 / 9%);
 }
 
+.network-state {
+  padding: 0.25rem 0.35rem;
+  border: 1px solid rgb(183 220 141 / 16%);
+  border-radius: 3px;
+  color: #97a79a;
+  font-size: 0.43rem;
+  letter-spacing: 0.08em;
+}
+
+.network-state[data-state="attuned"] {
+  border-color: rgb(108 231 209 / 36%);
+  color: #8de8d9;
+}
+
+.network-state[data-state="flowing"] {
+  border-color: rgb(183 220 141 / 36%);
+  color: var(--mint);
+}
+
+.network-state[data-state="synchronized"] {
+  border-color: rgb(200 170 255 / 54%);
+  background: rgb(200 170 255 / 9%);
+  color: #d7bcff;
+}
+
 .game-actions {
   display: flex;
   flex-wrap: wrap;

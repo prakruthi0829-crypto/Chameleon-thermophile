@@ -19,6 +19,7 @@ const jumpButton = document.querySelector("#jump-button");
 const pigmentName = document.querySelector("#pigment-name");
 const pigmentSwatch = document.querySelector("#pigment-swatch");
 const networkProgress = document.querySelector("#network-progress");
+const networkStateLabel = document.querySelector("#network-state");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
@@ -30,7 +31,8 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !(jumpButton instanceof HTMLButtonElement)
   || !pigmentName
   || !pigmentSwatch
-  || !networkProgress) {
+  || !networkProgress
+  || !networkStateLabel) {
   throw new Error("The game menu could not be initialized.");
 }
 
@@ -53,6 +55,7 @@ const scene = {
   playing: false,
   selectedLevel: "canopy",
   nodes: [],
+  networkState: "dormant",
   particles: Array.from({ length: 58 }, () => ({
     x: Math.random(),
     y: Math.random(),
@@ -423,8 +426,12 @@ function setupThermophileNetwork() {
     position,
     pigmentIndex: pigmentOrder[index],
     linked: false,
+    state: "dormant",
   }));
+  scene.networkState = "dormant";
   networkProgress.textContent = `0 / ${scene.nodes.length} LINKED`;
+  networkStateLabel.textContent = "DORMANT";
+  networkStateLabel.dataset.state = "dormant";
 }
 
 function getNetworkNodeX(node) {
@@ -439,20 +446,42 @@ function updateThermophileNetwork() {
   let newLinks = 0;
 
   for (const node of scene.nodes) {
-    if (node.linked
+    if (node.linked) {
+      node.state = "linked";
+      continue;
+    }
+
+    const pigmentMatches = player.pigmentIndex === node.pigmentIndex;
+    node.state = pigmentMatches ? "attuned" : "dormant";
+    if (!pigmentMatches
       || !player.grounded
-      || player.pigmentIndex !== node.pigmentIndex
       || Math.abs(player.x - getNetworkNodeX(node)) > 68 * scale) {
       continue;
     }
+
     node.linked = true;
+    node.state = "linked";
     newLinks += 1;
   }
 
+  const linkedCount = scene.nodes.filter((node) => node.linked).length;
+  const nextNetworkState = linkedCount === scene.nodes.length
+    ? "synchronized"
+    : linkedCount > 0
+      ? "flowing"
+      : scene.nodes.some((node) => node.state === "attuned")
+        ? "attuned"
+        : "dormant";
+
   if (newLinks > 0) {
-    const linkedCount = scene.nodes.filter((node) => node.linked).length;
     networkProgress.textContent = `${linkedCount} / ${scene.nodes.length} LINKED`;
     playTone(790 + linkedCount * 75);
+  }
+
+  if (nextNetworkState !== scene.networkState) {
+    scene.networkState = nextNetworkState;
+    networkStateLabel.textContent = nextNetworkState.toUpperCase();
+    networkStateLabel.dataset.state = nextNetworkState;
   }
 }
 
@@ -462,42 +491,31 @@ function drawThermophileNetwork(timestamp) {
 
   context.save();
   for (let index = 0; index < scene.nodes.length - 1; index += 1) {
-    const first = scene.nodes[index];
-    const second = scene.nodes[index + 1];
-    const firstX = getNetworkNodeX(first);
-    const secondX = getNetworkNodeX(second);
-    context.beginPath();
-    context.moveTo(firstX, groundY - 45);
-    context.quadraticCurveTo((firstX + secondX) / 2, groundY - 90, secondX, groundY - 45);
-    context.setLineDash([3, 8]);
-    context.lineWidth = first.linked && second.linked ? 2 : 1;
-    context.strokeStyle = first.linked && second.linked
-      ? `${pigments[first.pigmentIndex].color}b0`
-      : "rgb(145 193 174 / 20%)";
-    context.stroke();
+    drawNetworkVine(scene.nodes[index], scene.nodes[index + 1], index, groundY, time);
   }
-  context.setLineDash([]);
 
   scene.nodes.forEach((node, index) => {
     const x = getNetworkNodeX(node);
     const y = groundY - 47;
     const pigment = pigments[node.pigmentIndex];
     const pulse = reducedMotion.matches ? 0 : (Math.sin(time * 2.2 + index) + 1) * 0.5;
-    const radius = node.linked ? 14 : 11 + pulse * 2;
-    const halo = context.createRadialGradient(x, y, 0, x, y, node.linked ? 43 : 35);
-    halo.addColorStop(0, `${pigment.color}${node.linked ? "65" : "34"}`);
+    const active = node.state !== "dormant";
+    const radius = node.linked ? 14 : active ? 13 : 11 + pulse * 2;
+    const haloRadius = node.linked ? 43 : active ? 40 : 35;
+    const halo = context.createRadialGradient(x, y, 0, x, y, haloRadius);
+    halo.addColorStop(0, `${pigment.color}${node.linked ? "70" : active ? "58" : "30"}`);
     halo.addColorStop(1, `${pigment.color}00`);
 
     context.fillStyle = halo;
     context.beginPath();
-    context.arc(x, y, node.linked ? 43 : 35, 0, Math.PI * 2);
+    context.arc(x, y, haloRadius, 0, Math.PI * 2);
     context.fill();
 
     context.beginPath();
     context.moveTo(x, groundY - 3);
     context.lineTo(x, y + radius);
-    context.strokeStyle = `${pigment.color}78`;
-    context.lineWidth = 2;
+    context.strokeStyle = `${pigment.color}${active ? "c0" : "55"}`;
+    context.lineWidth = active ? 2.5 : 1.5;
     context.stroke();
 
     context.fillStyle = "#13211d";
@@ -507,14 +525,14 @@ function drawThermophileNetwork(timestamp) {
 
     const orb = context.createRadialGradient(x - 4, y - 5, 1, x, y, radius);
     orb.addColorStop(0, "#f5ffe8");
-    orb.addColorStop(0.24, pigment.color);
-    orb.addColorStop(1, node.linked ? pigment.color : "#29423b");
+    orb.addColorStop(0.24, active ? pigment.color : `${pigment.color}b0`);
+    orb.addColorStop(1, active ? pigment.color : "#29423b");
     context.fillStyle = orb;
     context.beginPath();
     context.arc(x, y, radius, 0, Math.PI * 2);
     context.fill();
     context.lineWidth = 1.5;
-    context.strokeStyle = node.linked ? "#f5ffe8" : `${pigment.color}b0`;
+    context.strokeStyle = node.linked ? "#f5ffe8" : active ? pigment.color : `${pigment.color}80`;
     context.stroke();
 
     if (node.linked) {
@@ -523,9 +541,76 @@ function drawThermophileNetwork(timestamp) {
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillText("✓", x, y + 1);
+    } else if (node.state === "attuned") {
+      context.strokeStyle = `${pigment.color}c0`;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.arc(x, y, radius + 5 + pulse * 3, 0, Math.PI * 2);
+      context.stroke();
     }
   });
   context.restore();
+}
+
+function drawNetworkVine(first, second, index, groundY, time) {
+  const firstX = getNetworkNodeX(first);
+  const secondX = getNetworkNodeX(second);
+  const firstY = groundY - 47;
+  const secondY = groundY - 47;
+  const control = { x: (firstX + secondX) / 2, y: groundY - 105 - (index % 2) * 15 };
+  const firstPigment = pigments[first.pigmentIndex];
+  const secondPigment = pigments[second.pigmentIndex];
+  const firstActive = first.state !== "dormant";
+  const secondActive = second.state !== "dormant";
+  const energized = firstActive || secondActive;
+  const vine = () => {
+    context.beginPath();
+    context.moveTo(firstX, firstY);
+    context.quadraticCurveTo(control.x, control.y, secondX, secondY);
+  };
+  const gradient = context.createLinearGradient(firstX, firstY, secondX, secondY);
+  gradient.addColorStop(0, `${firstPigment.color}${firstActive ? "e0" : "50"}`);
+  gradient.addColorStop(1, `${secondPigment.color}${secondActive ? "e0" : "50"}`);
+
+  vine();
+  context.strokeStyle = "#132723";
+  context.lineWidth = 7;
+  context.lineCap = "round";
+  context.stroke();
+
+  vine();
+  context.strokeStyle = gradient;
+  context.lineWidth = energized ? 3.4 : 2;
+  context.shadowColor = firstActive ? firstPigment.color : secondPigment.color;
+  context.shadowBlur = energized ? 13 : 3;
+  context.stroke();
+  context.shadowBlur = 0;
+
+  const firstLeafPoint = getQuadraticPoint(firstX, firstY, control.x, control.y, secondX, secondY, 0.28);
+  drawLeaf(firstLeafPoint.x, firstLeafPoint.y, energized ? 16 : 12, -1, firstPigment.color, time + index);
+  const secondLeafPoint = getQuadraticPoint(firstX, firstY, control.x, control.y, secondX, secondY, 0.72);
+  drawLeaf(secondLeafPoint.x, secondLeafPoint.y, energized ? 16 : 12, 1, secondPigment.color, time + index + 1);
+
+  if (energized) {
+    const progress = (time * 0.3 + index * 0.37) % 1;
+    const spark = getQuadraticPoint(firstX, firstY, control.x, control.y, secondX, secondY, progress);
+    const sparkColor = firstActive ? firstPigment.color : secondPigment.color;
+    context.fillStyle = sparkColor;
+    context.shadowColor = sparkColor;
+    context.shadowBlur = 12;
+    context.beginPath();
+    context.arc(spark.x, spark.y, 3.2, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
+  }
+}
+
+function getQuadraticPoint(startX, startY, controlX, controlY, endX, endY, progress) {
+  const inverse = 1 - progress;
+  return {
+    x: inverse * inverse * startX + 2 * inverse * progress * controlX + progress * progress * endX,
+    y: inverse * inverse * startY + 2 * inverse * progress * controlY + progress * progress * endY,
+  };
 }
 
 function drawChameleon(timestamp) {
