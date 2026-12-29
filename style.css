@@ -1269,6 +1269,59 @@ kbd {
   border-top: 1px solid rgb(219 234 214 / 9%);
 }
 
+.heat-readout {
+  margin: 0.25rem 0 0.65rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgb(245 168 136 / 20%);
+  border-radius: 4px;
+  background: rgb(245 114 77 / 6%);
+}
+
+.heat-readout[hidden] {
+  display: none;
+}
+
+.heat-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #aab8ac;
+  font-size: 0.51rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.heat-heading strong {
+  color: #9fdbbd;
+  font-size: 0.56rem;
+}
+
+.heat-heading strong[data-state="warm"] {
+  color: #f5cf7a;
+}
+
+.heat-heading strong[data-state="danger"],
+.heat-heading strong[data-state="overheated"] {
+  color: #ff8c70;
+}
+
+.heat-meter {
+  height: 5px;
+  margin-top: 0.4rem;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(219 234 214 / 12%);
+}
+
+.heat-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6ce7d1, #f5cf7a, #ff754d);
+  transition: width 100ms linear;
+}
+
 .network-readout {
   margin-bottom: 0.8rem;
   padding-top: 0.45rem;

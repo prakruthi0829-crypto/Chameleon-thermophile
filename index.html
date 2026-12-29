@@ -77,7 +77,7 @@
               <span class="level-symbol ember-symbol" aria-hidden="true">
                 <svg viewBox="0 0 32 32" fill="none"><path d="M17 4c1 6-5 7-3 13 1-2 3-3 4-5 4 3 6 6 5 10a7 7 0 0 1-14 0c0-4 2-7 5-10-1 5 1 6 2 6 2-4 1-9 1-14Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
-              <span class="level-info"><strong>Emberstone Ridge</strong><small>Sun-baked · Level 02</small><span class="level-progress" id="level-progress-ember" data-state="locked">LOCKED · COMPLETE LEVEL 01</span></span>
+              <span class="level-info"><strong>Emberstone Ridge</strong><small>Split lanes · Level 02</small><span class="level-progress" id="level-progress-ember" data-state="locked">LOCKED · COMPLETE LEVEL 01</span></span>
               <span class="level-check" aria-hidden="true">✓</span>
             </button>
             <button class="level-card locked" type="button" data-level="vent" aria-pressed="false" aria-disabled="true" disabled>
@@ -169,6 +169,15 @@
             <span>STAGE SCORE</span>
             <strong id="score-total">0</strong>
           </div>
+          <div class="heat-readout" id="heat-readout" hidden>
+            <div class="heat-heading">
+              <span>PLATFORM HEAT</span>
+              <strong id="heat-status" data-state="cool">COOL</strong>
+            </div>
+            <div class="heat-meter" id="heat-meter" role="progressbar" aria-label="Platform heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="heat-meter-fill"></span>
+            </div>
+          </div>
           <div class="network-readout" aria-live="polite">
             <span>THERMOPHILE NETWORK</span>
             <strong id="network-progress">0 / 4 LINKED</strong>
@@ -231,6 +240,7 @@
         <li><span>02</span><div><strong>Move and jump</strong><p>Use A/D, arrow keys, or hold the on-screen arrows. Press Space/↑ or click jump.</p></div></li>
         <li><span>03</span><div><strong>Power the network</strong><p>Match and charge connected nodes. Their auxiliary doors open once each network pair has enough energy.</p></div></li>
         <li><span>04</span><div><strong>Blend into the canopy</strong><p>In Level 1, Glacial pigment calms the predator eyes. Detection is slow and being spotted has no penalty.</p></div></li>
+        <li><span>05</span><div><strong>Cross heated platforms</strong><p>In Emberstone Ridge, use the lower lane to cool down or switch to Glacial while crossing hot upper platforms.</p></div></li>
       </ol>
       <button class="play-button dialog-play" id="dialog-play" type="button"><span>GOT IT</span><span class="play-arrow" aria-hidden="true">→</span></button>
     </dialog>

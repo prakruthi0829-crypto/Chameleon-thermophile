@@ -43,6 +43,10 @@ const scoreExit = document.querySelector("#score-exit");
 const scoreBonus = document.querySelector("#score-bonus");
 const victoryCopy = document.querySelector("#victory-copy");
 const levelLockMessage = document.querySelector("#level-lock-message");
+const heatReadout = document.querySelector("#heat-readout");
+const heatStatus = document.querySelector("#heat-status");
+const heatMeter = document.querySelector("#heat-meter");
+const heatMeterFill = document.querySelector("#heat-meter-fill");
 const stageGuide = document.querySelector("#stage-guide");
 const guideStep = document.querySelector("#guide-step");
 const guideTitle = document.querySelector("#guide-title");
@@ -84,6 +88,10 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !scoreBonus
   || !victoryCopy
   || !levelLockMessage
+  || !heatReadout
+  || !heatStatus
+  || !heatMeter
+  || !heatMeterFill
   || !stageGuide
   || !guideStep
   || !guideTitle
@@ -204,6 +212,7 @@ const scene = {
   embers: [],
   doors: [],
   platforms: [],
+  extraVineLinks: [],
   networkState: "dormant",
   particles: Array.from({ length: 58 }, () => ({
     x: Math.random(),
@@ -224,6 +233,10 @@ const scene = {
     hue: pigments[0].hue,
     pigmentIndex: 0,
     emberEnergy: 0,
+    heat: 0,
+    heatLastUpdate: 0,
+    heatCooldownUntil: 0,
+    heatMessageUntil: 0,
     walkCycle: 0,
     lastUpdate: 0,
     state: "idle",
@@ -261,10 +274,53 @@ function drawBackground(timestamp) {
 
   drawAtmosphere(width, height, time, level.color);
   drawDistantCanopy(width, height);
+  if (scene.selectedLevel === "ember") {
+    drawEmberRidgeEnvironment(width, height, time);
+  }
   drawTreeTrunks(width, height);
   drawVines(width, height, time);
   drawGlowingPlants(width, height, time);
   drawCoolingEmbers(time);
+}
+
+function drawEmberRidgeEnvironment(width, height, time) {
+  const ridge = context.createLinearGradient(0, height * 0.42, 0, height * 0.82);
+  ridge.addColorStop(0, "#66443f");
+  ridge.addColorStop(0.55, "#382c2b");
+  ridge.addColorStop(1, "#1a211e");
+  context.save();
+  context.globalAlpha = 0.8;
+  context.fillStyle = ridge;
+  context.beginPath();
+  context.moveTo(0, height * 0.69);
+  context.lineTo(width * 0.1, height * 0.55);
+  context.lineTo(width * 0.19, height * 0.66);
+  context.lineTo(width * 0.32, height * 0.46);
+  context.lineTo(width * 0.43, height * 0.65);
+  context.lineTo(width * 0.56, height * 0.49);
+  context.lineTo(width * 0.68, height * 0.67);
+  context.lineTo(width * 0.8, height * 0.51);
+  context.lineTo(width * 0.9, height * 0.66);
+  context.lineTo(width, height * 0.53);
+  context.lineTo(width, height * 0.82);
+  context.lineTo(0, height * 0.82);
+  context.closePath();
+  context.fill();
+
+  context.globalAlpha = 0.22;
+  context.strokeStyle = "#ff9568";
+  context.lineWidth = 2;
+  for (const position of [0.12, 0.3, 0.54, 0.76, 0.91]) {
+    const glow = 0.55 + (Math.sin(time * 1.3 + position * 8) + 1) * 0.18;
+    context.globalAlpha = glow * 0.24;
+    context.beginPath();
+    context.moveTo(width * position, height * 0.8);
+    context.lineTo(width * (position + 0.014), height * 0.75);
+    context.lineTo(width * (position - 0.008), height * 0.7);
+    context.lineTo(width * (position + 0.009), height * 0.65);
+    context.stroke();
+  }
+  context.restore();
 }
 
 function drawAtmosphere(width, height, time, levelColor) {
@@ -573,6 +629,54 @@ function resolvePlayerCollisions(player, nextX, nextY, scale) {
   player.platformIndex = null;
 }
 
+function updateThermalHazards(timestamp) {
+  if (scene.selectedLevel !== "ember") {
+    return;
+  }
+
+  const player = scene.player;
+  const deltaTime = Math.min(Math.max((timestamp - player.heatLastUpdate) / 1000, 0), 0.05);
+  player.heatLastUpdate = timestamp;
+  const platform = player.platformIndex === null ? null : scene.platforms[player.platformIndex];
+  const exposed = platform && platform.hazard === "heat" && player.pigmentIndex !== 2;
+
+  if (exposed && timestamp >= player.heatCooldownUntil) {
+    player.heat = Math.min(100, player.heat + deltaTime * 42);
+  } else {
+    player.heat = Math.max(0, player.heat - deltaTime * (player.pigmentIndex === 2 ? 40 : 24));
+  }
+
+  if (player.heat >= 100 && timestamp >= player.heatCooldownUntil) {
+    player.emberEnergy = Math.max(0, player.emberEnergy - 1);
+    updateEmberReadout();
+    player.grounded = false;
+    player.platformIndex = null;
+    player.velocityY = -360;
+    player.heat = 42;
+    player.heatCooldownUntil = timestamp + 1400;
+    player.heatMessageUntil = timestamp + 900;
+    setPlayerState("jumping");
+    playTone(310);
+  }
+
+  const state = timestamp < player.heatMessageUntil
+    ? "overheated"
+    : player.heat >= 70 ? "danger" : player.heat > 0 ? "warm" : "cool";
+  const label = state === "overheated"
+    ? "OVERHEAT"
+    : state === "danger" ? "HOT" : state === "warm" ? "WARM" : "COOL";
+  if (heatStatus.dataset.state !== state) {
+    heatStatus.dataset.state = state;
+    heatStatus.textContent = label;
+  }
+
+  const roundedHeat = Math.round(player.heat);
+  heatMeterFill.style.width = `${roundedHeat}%`;
+  if (heatMeter.getAttribute("aria-valuenow") !== String(roundedHeat)) {
+    heatMeter.setAttribute("aria-valuenow", String(roundedHeat));
+  }
+}
+
 function overlapsPlatform(playerX, platform, scale) {
   const bounds = getPlatformBounds(platform);
   return Math.abs(playerX - bounds.centerX) <= bounds.width / 2 + 12 * scale;
@@ -636,6 +740,15 @@ function setupThermophileNetwork() {
   predatorMeterFill.style.width = "0%";
   predatorMeter.setAttribute("aria-valuenow", "0");
   predatorHint.textContent = "Glacial pigment helps Sol blend into the canopy.";
+  heatReadout.hidden = scene.selectedLevel !== "ember";
+  heatStatus.dataset.state = "cool";
+  heatStatus.textContent = "COOL";
+  heatMeterFill.style.width = "0%";
+  heatMeter.setAttribute("aria-valuenow", "0");
+  scene.player.heat = 0;
+  scene.player.heatLastUpdate = performance.now();
+  scene.player.heatCooldownUntil = 0;
+  scene.player.heatMessageUntil = 0;
   scene.tutorial = {
     active: scene.guidedStage,
     step: 0,
@@ -645,12 +758,26 @@ function setupThermophileNetwork() {
     completed: false,
   };
   const platformWidth = scene.width < 360 ? 100 : 155;
+  const stageTwoExitPlatformWidth = scene.width < 300 ? 40 : scene.width < 520 ? 60 : 150;
   scene.platforms = scene.guidedStage
     ? [
       { position: 0.1, width: platformWidth, rise: 60, color: "#6ce7d1" },
       { position: 0.36, width: platformWidth, rise: 100, color: "#c890ed" },
       { position: 0.62, width: platformWidth, rise: 60, color: "#a6ee9b" },
     ]
+    : scene.selectedLevel === "ember"
+      ? [
+        { position: 0.14, width: 150, rise: 30, lane: "lower", color: "#6ce7d1" },
+        { position: 0.26, width: 126, rise: 82, lane: "upper", hazard: "heat", color: "#f5a888" },
+        { position: 0.38, width: 150, rise: 38, lane: "lower", color: "#a6ee9b" },
+        { position: 0.5, width: 126, rise: 92, lane: "upper", hazard: "heat", color: "#f5a888" },
+        { position: 0.62, width: 150, rise: 42, lane: "lower", color: "#c890ed" },
+        { position: 0.74, width: 126, rise: 82, lane: "upper", hazard: "heat", color: "#f5a888" },
+        { position: 0.8, width: stageTwoExitPlatformWidth, rise: 35, lane: "lower", color: "#6ce7d1" },
+      ]
+      : [];
+  scene.extraVineLinks = scene.selectedLevel === "ember"
+    ? [[0, 2], [1, 2], [1, 3]]
     : [];
 
   const doorConfigs = scene.guidedStage
@@ -674,6 +801,13 @@ function setupThermophileNetwork() {
       { position: 0.36, platformIndex: 1, doorIndex: 0 },
       { position: 0.62, platformIndex: 2, doorIndex: 0 },
     ]
+    : scene.selectedLevel === "ember"
+    ? [
+      { position: 0.26, platformIndex: 1, doorIndex: 0 },
+      { position: 0.5, platformIndex: 3, doorIndex: 0 },
+      { position: 0.74, platformIndex: 5, doorIndex: 1 },
+      { position: 0.8, platformIndex: 6, doorIndex: 1 },
+    ]
     : [
       { position: 0.1, doorIndex: 0 },
       { position: 0.36, doorIndex: 0 },
@@ -695,13 +829,13 @@ function setupThermophileNetwork() {
   networkStateLabel.textContent = "DORMANT";
   networkStateLabel.dataset.state = "dormant";
   scene.player.emberEnergy = 0;
-  setupEmberSources(scene.guidedStage);
+  setupEmberSources(scene.guidedStage, scene.selectedLevel === "ember");
   updateEmberReadout();
   updateDoorEnergyReadout();
   updateGuidedObjective();
 }
 
-function setupEmberSources(guidedStage) {
+function setupEmberSources(guidedStage, emberStage) {
   const sources = guidedStage
     ? [
       { position: 0.18 },
@@ -709,7 +843,16 @@ function setupEmberSources(guidedStage) {
       { position: 0.36, platformIndex: 1 },
       { position: 0.62, platformIndex: 2 },
     ]
-    : [0.18, 0.31, 0.45, 0.59, 0.74, 0.82].map((position) => ({ position }));
+    : emberStage
+      ? [
+        { position: 0.1 },
+        { position: 0.14, platformIndex: 0 },
+        { position: 0.26, platformIndex: 1 },
+        { position: 0.5, platformIndex: 3 },
+        { position: 0.74, platformIndex: 5 },
+        { position: 0.8, platformIndex: 6 },
+      ]
+      : [0.18, 0.31, 0.45, 0.59, 0.74, 0.82].map((position) => ({ position }));
   scene.embers = sources.map((source, index) => ({
     ...source,
     phase: index * 1.4,
@@ -758,13 +901,14 @@ function drawPlatforms() {
     const left = bounds.centerX - bounds.width / 2;
     const right = bounds.centerX + bounds.width / 2;
     const bottom = bounds.top + height;
+    const heated = platform.hazard === "heat";
     const fill = context.createLinearGradient(left, bounds.top, right, bottom);
-    fill.addColorStop(0, "#29463c");
-    fill.addColorStop(1, "#142923");
+    fill.addColorStop(0, heated ? "#75483a" : "#29463c");
+    fill.addColorStop(1, heated ? "#291c1a" : "#142923");
 
     context.save();
-    context.shadowColor = `${platform.color}55`;
-    context.shadowBlur = 12;
+    context.shadowColor = heated ? "#ff754d70" : `${platform.color}55`;
+    context.shadowBlur = heated ? 16 : 12;
     context.beginPath();
     context.moveTo(left + 8 * scale, bounds.top);
     context.lineTo(right - 8 * scale, bounds.top);
@@ -777,15 +921,27 @@ function drawPlatforms() {
     context.fillStyle = fill;
     context.fill();
     context.shadowBlur = 0;
-    context.strokeStyle = `${platform.color}b0`;
+    context.strokeStyle = heated ? "#ff9b6bb0" : `${platform.color}b0`;
     context.lineWidth = 1.4 * scale;
     context.stroke();
     context.beginPath();
     context.moveTo(left + 10 * scale, bounds.top + 2 * scale);
     context.lineTo(right - 10 * scale, bounds.top + 2 * scale);
-    context.strokeStyle = `${platform.color}80`;
-    context.lineWidth = 2 * scale;
+    context.strokeStyle = heated ? "#ffb36b" : `${platform.color}80`;
+    context.lineWidth = (heated ? 2.8 : 2) * scale;
     context.stroke();
+    if (heated) {
+      context.strokeStyle = "#ff805b99";
+      context.lineWidth = 1.2 * scale;
+      context.beginPath();
+      context.moveTo(left + bounds.width * 0.28, bounds.top + 4 * scale);
+      context.lineTo(left + bounds.width * 0.34, bounds.top + 8 * scale);
+      context.lineTo(left + bounds.width * 0.31, bottom - 2 * scale);
+      context.moveTo(left + bounds.width * 0.7, bounds.top + 4 * scale);
+      context.lineTo(left + bounds.width * 0.65, bounds.top + 7 * scale);
+      context.lineTo(left + bounds.width * 0.69, bottom - 2 * scale);
+      context.stroke();
+    }
     context.restore();
   }
 }
@@ -1206,6 +1362,10 @@ function updateStandardStageProgression() {
     }
   } else if (scene.doors.some((door) => door.state === "open")) {
     gameStatusCopy.textContent = "One gate is open. Charge the other network, then reach the East Gate.";
+  } else if (scene.selectedLevel === "ember" && scene.player.heat >= 70) {
+    gameStatusCopy.textContent = "Heat is building. Jump clear or shift to Glacial before the platform flares.";
+  } else if (scene.selectedLevel === "ember") {
+    gameStatusCopy.textContent = "Use Glacial on hot upper platforms; use the cool lower lane to prepare quick Ember-node transfers.";
   } else {
     gameStatusCopy.textContent = "Collect ember charges, match each network’s pigment, and power both gates.";
   }
@@ -1264,6 +1424,14 @@ function drawThermophileNetwork(timestamp) {
       scene.nodes[door.nodeIndices[0]],
       scene.nodes[door.nodeIndices[1]],
       index,
+      time,
+    );
+  });
+  scene.extraVineLinks.forEach(([firstIndex, secondIndex], index) => {
+    drawNetworkVine(
+      scene.nodes[firstIndex],
+      scene.nodes[secondIndex],
+      scene.doors.length + index,
       time,
     );
   });
@@ -1685,6 +1853,7 @@ function render(timestamp) {
       updateThermophileNetwork();
       updateAuxiliaryDoors(timestamp);
       updatePredatorThreat(timestamp);
+      updateThermalHazards(timestamp);
     }
     updateStandardStageProgression();
     updateGuidedObjective();
@@ -1805,7 +1974,9 @@ function startExpedition() {
     player.pigmentIndex = 0;
     player.hue = pigments[0].hue;
   }
-  player.x = scene.guidedStage ? getSceneX(0.12) : scene.width * 0.72;
+  player.x = scene.guidedStage
+    ? getSceneX(0.12)
+    : scene.selectedLevel === "ember" ? getSceneX(0.08) : scene.width * 0.72;
   player.y = 0;
   player.velocityY = 0;
   player.grounded = true;
