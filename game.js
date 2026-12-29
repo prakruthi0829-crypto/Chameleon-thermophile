@@ -564,7 +564,8 @@ function updatePlayer(timestamp) {
     player.velocityY += 1320 * deltaTime;
   }
 
-  resolvePlayerCollisions(player, nextX, nextY, scale);
+  updateCrumblingPlatforms(timestamp);
+  resolvePlayerCollisions(player, nextX, nextY, scale, timestamp);
   if (direction !== 0) {
     player.facing = direction;
   }
@@ -586,14 +587,19 @@ function updatePlayer(timestamp) {
   player.hue = (player.hue + hueDifference * Math.min(deltaTime * 5, 1) + 360) % 360;
 }
 
-function resolvePlayerCollisions(player, nextX, nextY, scale) {
+function resolvePlayerCollisions(player, nextX, nextY, scale, timestamp) {
   const horizontalInset = 135 * scale;
   player.x = Math.max(horizontalInset, Math.min(scene.width - horizontalInset, nextX));
   const previousY = player.y;
 
   if (player.grounded && player.platformIndex !== null) {
     const standingPlatform = scene.platforms[player.platformIndex];
-    if (standingPlatform && overlapsPlatform(player.x, standingPlatform, scale)) {
+    if (standingPlatform
+      && !standingPlatform.collapsed
+      && overlapsPlatform(player.x, standingPlatform, scale)) {
+      if (standingPlatform.unstable && standingPlatform.collapseAt === null) {
+        standingPlatform.collapseAt = timestamp + 2000;
+      }
       player.y = getPlatformBounds(standingPlatform).top - scene.height * 0.78;
       return;
     }
@@ -607,6 +613,9 @@ function resolvePlayerCollisions(player, nextX, nextY, scale) {
   if (player.velocityY >= 0) {
     for (let index = 0; index < scene.platforms.length; index += 1) {
       const platform = scene.platforms[index];
+      if (platform.collapsed) {
+        continue;
+      }
       const platformOffset = getPlatformBounds(platform).top - scene.height * 0.78;
       if (previousY <= platformOffset
         && nextY >= platformOffset
@@ -615,6 +624,9 @@ function resolvePlayerCollisions(player, nextX, nextY, scale) {
         player.velocityY = 0;
         player.grounded = true;
         player.platformIndex = index;
+        if (platform.unstable && platform.collapseAt === null) {
+          platform.collapseAt = timestamp + 2000;
+        }
         return;
       }
     }
@@ -631,6 +643,15 @@ function resolvePlayerCollisions(player, nextX, nextY, scale) {
   player.y = nextY;
   player.grounded = false;
   player.platformIndex = null;
+}
+
+function updateCrumblingPlatforms(timestamp) {
+  for (const platform of scene.platforms) {
+    if (platform.unstable && !platform.collapsed
+      && platform.collapseAt !== null && timestamp >= platform.collapseAt) {
+      platform.collapsed = true;
+    }
+  }
 }
 
 function updateThermalHazards(timestamp) {
@@ -773,13 +794,17 @@ function setupThermophileNetwork() {
       ? [
         { position: 0.14, width: 150, rise: 30, lane: "lower", color: "#6ce7d1" },
         { position: 0.26, width: 126, rise: 82, lane: "upper", hazard: "heat", color: "#f5a888" },
-        { position: 0.38, width: 150, rise: 38, lane: "lower", color: "#a6ee9b" },
+        { position: 0.38, width: 150, rise: 38, lane: "lower", unstable: true, color: "#a6ee9b" },
         { position: 0.5, width: 126, rise: 92, lane: "upper", hazard: "heat", color: "#f5a888" },
-        { position: 0.62, width: 150, rise: 42, lane: "lower", color: "#c890ed" },
+        { position: 0.62, width: 150, rise: 42, lane: "lower", unstable: true, color: "#c890ed" },
         { position: 0.74, width: 126, rise: 82, lane: "upper", hazard: "heat", color: "#f5a888" },
         { position: 0.8, width: stageTwoExitPlatformWidth, rise: 35, lane: "lower", color: "#6ce7d1" },
       ]
       : [];
+  scene.platforms.forEach((platform) => {
+    platform.collapseAt = null;
+    platform.collapsed = false;
+  });
   scene.extraVineLinks = scene.selectedLevel === "ember"
     ? [[0, 2], [1, 2], [1, 3]]
     : [];
@@ -897,9 +922,12 @@ function getEmberY(ember, time) {
   return supportY - 30 + Math.sin(time * 2 + ember.phase) * 4;
 }
 
-function drawPlatforms() {
+function drawPlatforms(timestamp) {
   const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
   for (const platform of scene.platforms) {
+    if (platform.collapsed) {
+      continue;
+    }
     const bounds = getPlatformBounds(platform);
     const height = 14 * scale;
     const left = bounds.centerX - bounds.width / 2;
@@ -911,6 +939,16 @@ function drawPlatforms() {
     fill.addColorStop(1, heated ? "#291c1a" : "#142923");
 
     context.save();
+    const crumbleActive = platform.unstable && platform.collapseAt !== null;
+    const timeLeft = crumbleActive ? Math.max(0, platform.collapseAt - timestamp) : 2000;
+    const crumbleProgress = crumbleActive ? 1 - timeLeft / 2000 : 0;
+    const shakeStrength = crumbleActive && timeLeft < 650
+      ? (1 - timeLeft / 650) * 2.5 * scale
+      : 0;
+    const shake = reducedMotion.matches
+      ? 0
+      : Math.sin(timestamp * (timeLeft < 650 ? 0.09 : 0.025)) * shakeStrength;
+    context.translate(shake, 0);
     context.shadowColor = heated ? "#ff754d70" : `${platform.color}55`;
     context.shadowBlur = heated ? 16 : 12;
     context.beginPath();
@@ -945,6 +983,21 @@ function drawPlatforms() {
       context.lineTo(left + bounds.width * 0.65, bounds.top + 7 * scale);
       context.lineTo(left + bounds.width * 0.69, bottom - 2 * scale);
       context.stroke();
+    }
+    if (platform.unstable) {
+      const pulse = reducedMotion.matches ? 0.5 : (Math.sin(timestamp * (crumbleActive ? 0.018 + crumbleProgress * 0.035 : 0.004)) + 1) * 0.5;
+      context.globalAlpha = 0.45 + pulse * 0.45;
+      context.strokeStyle = crumbleActive ? "#ffd078" : "#b9d98e";
+      context.lineWidth = (1 + crumbleProgress * 1.2) * scale;
+      context.beginPath();
+      context.moveTo(bounds.centerX - 10 * scale, bounds.top + 2 * scale);
+      context.lineTo(bounds.centerX - 3 * scale, bounds.top + 6 * scale);
+      context.lineTo(bounds.centerX - 7 * scale, bottom - 2 * scale);
+      context.moveTo(bounds.centerX + 13 * scale, bounds.top + 2 * scale);
+      context.lineTo(bounds.centerX + 5 * scale, bounds.top + 7 * scale);
+      context.lineTo(bounds.centerX + 9 * scale, bottom - 2 * scale);
+      context.stroke();
+      context.globalAlpha = 1;
     }
     context.restore();
   }
@@ -1382,7 +1435,7 @@ function updateStandardStageProgression() {
   } else if (scene.selectedLevel === "ember" && scene.player.heat >= 70) {
     gameStatusCopy.textContent = "Heat is building. Jump clear or shift to Glacial before the platform flares.";
   } else if (scene.selectedLevel === "ember") {
-    gameStatusCopy.textContent = "Power both targets: transfer 2 Glacial charges to West Gate and 2 Ember charges to East Gate across the split lanes.";
+    gameStatusCopy.textContent = "Two cracked lower tiles crumble 2 seconds after landing. Charge West (Glacial) and East (Ember) gates.";
   } else {
     gameStatusCopy.textContent = "Collect ember charges, match each network’s pigment, and power both gates.";
   }
@@ -1874,7 +1927,7 @@ function render(timestamp) {
     }
     updateStandardStageProgression();
     updateGuidedObjective();
-    drawPlatforms();
+    drawPlatforms(timestamp);
     drawPredatorEyes(timestamp);
     drawEnergyEmbers(timestamp);
     drawAuxiliaryDoors(timestamp);
