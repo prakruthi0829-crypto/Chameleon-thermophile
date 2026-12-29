@@ -10,6 +10,7 @@ const gameScreen = document.querySelector("#game-screen");
 const levelNumber = document.querySelector("#level-number");
 const activeLevelName = document.querySelector("#active-level-name");
 const gameModeLabel = document.querySelector("#game-mode-label");
+const gameStatusCopy = document.querySelector("#game-status-copy");
 const instructionsDialog = document.querySelector("#instructions-dialog");
 const soundToggle = document.querySelector("#sound-toggle");
 const soundLabel = document.querySelector("#sound-label");
@@ -40,6 +41,8 @@ const scoreEmbers = document.querySelector("#score-embers");
 const scoreNodes = document.querySelector("#score-nodes");
 const scoreExit = document.querySelector("#score-exit");
 const scoreBonus = document.querySelector("#score-bonus");
+const victoryCopy = document.querySelector("#victory-copy");
+const levelLockMessage = document.querySelector("#level-lock-message");
 const stageGuide = document.querySelector("#stage-guide");
 const guideStep = document.querySelector("#guide-step");
 const guideTitle = document.querySelector("#guide-title");
@@ -49,6 +52,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
 || !gameModeLabel
+  || !gameStatusCopy
   || !(instructionsDialog instanceof HTMLDialogElement)
   || !(soundToggle instanceof HTMLButtonElement)
   || !(volumeControl instanceof HTMLInputElement)
@@ -78,6 +82,8 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !scoreNodes
   || !scoreExit
   || !scoreBonus
+  || !victoryCopy
+  || !levelLockMessage
   || !stageGuide
   || !guideStep
   || !guideTitle
@@ -91,6 +97,28 @@ const levels = {
   ember: { number: "02", name: "Emberstone Ridge", color: "#d98a54" },
   vent: { number: "03", name: "Thermal Vents", color: "#65b6a5" },
 };
+
+const levelOrder = ["canopy", "ember", "vent"];
+const completedLevels = new Set();
+const progressionStoragePrefix = "chameleon-thermophile-complete-";
+let progressionStorageAvailable = true;
+for (const levelId of levelOrder) {
+  try {
+    if (window.localStorage.getItem(`${progressionStoragePrefix}${levelId}`) === "true") {
+      completedLevels.add(levelId);
+    }
+  } catch (error) {
+    if (progressionStorageAvailable) {
+      console.warn("Level progression could not be loaded from browser storage; unlocks will last only for this session.", error);
+    }
+    progressionStorageAvailable = false;
+  }
+}
+
+function isLevelUnlocked(levelId) {
+  const index = levelOrder.indexOf(levelId);
+  return index >= 0 && levelOrder.slice(0, index).every((priorLevelId) => completedLevels.has(priorLevelId));
+}
 
 const pigments = [
   { name: "Verdant", hue: 118, color: "#a6ee9b" },
@@ -135,7 +163,7 @@ const predatorMessages = {
   settling: "The eyes are losing track of Sol.",
 };
 
-const levelOneScoreAwards = {
+const stageScoreAwards = {
   ember: 100,
   node: 250,
   exit: 500,
@@ -590,7 +618,7 @@ function setupThermophileNetwork() {
   scene.guidedStage = scene.selectedLevel === "canopy";
   scene.stageComplete = false;
   scene.score = { total: 0, embers: 0, nodes: 0, exit: 0, bonus: 0 };
-  scoreReadout.hidden = !scene.guidedStage;
+  scoreReadout.hidden = false;
   stageVictory.hidden = true;
   updateScoreReadout();
   scene.predator = {
@@ -858,8 +886,8 @@ function updateScoreReadout() {
   scoreBonus.textContent = String(scene.score.bonus);
 }
 
-function awardLevelOneScore(category, points) {
-  if (!scene.guidedStage || points <= 0) {
+function awardStageScore(category, points) {
+  if (points <= 0) {
     return;
   }
   scene.score[category] += points;
@@ -900,7 +928,7 @@ function updateEnergySources(timestamp) {
 
     ember.collected = true;
     player.emberEnergy += 1;
-    awardLevelOneScore("embers", levelOneScoreAwards.ember);
+    awardStageScore("embers", stageScoreAwards.ember);
     updateEmberReadout();
     playTone(650 + Math.min(player.emberEnergy, 4) * 55);
   }
@@ -939,7 +967,7 @@ function updateThermophileNetwork() {
     updateDoorEnergyReadout();
     node.linked = true;
     node.state = "linked";
-    awardLevelOneScore("nodes", levelOneScoreAwards.node);
+    awardStageScore("nodes", stageScoreAwards.node);
     newLinks += 1;
   }
 
@@ -1060,13 +1088,20 @@ function isPlayerAtExitDoor(player, door) {
     && Math.abs(player.x - getSceneX(door.position)) <= doorContactDistance;
 }
 
-function completeGuidedStage() {
+function completeStage() {
   if (scene.stageComplete) {
     return;
   }
   scene.stageComplete = true;
-  awardLevelOneScore("exit", levelOneScoreAwards.exit);
-  awardLevelOneScore("bonus", scene.player.emberEnergy * levelOneScoreAwards.spareEnergy);
+  awardStageScore("exit", stageScoreAwards.exit);
+  awardStageScore("bonus", scene.player.emberEnergy * stageScoreAwards.spareEnergy);
+  const completedLevel = levels[scene.selectedLevel];
+  const nextLevelId = levelOrder[levelOrder.indexOf(scene.selectedLevel) + 1];
+  saveLevelCompletion(scene.selectedLevel);
+  document.querySelector("#victory-title").textContent = `LEVEL ${completedLevel.number} COMPLETE`;
+  victoryCopy.textContent = nextLevelId
+    ? `Level ${levels[nextLevelId].number} unlocked. Return to the habitat list to continue.`
+    : "All habitats complete. You have mastered the chromatic jungle.";
   finalScore.textContent = String(scene.score.total);
   stageVictory.hidden = false;
   tutorialAction.hidden = true;
@@ -1123,7 +1158,7 @@ function updateGuidedObjective() {
     title = "Reach the auxiliary exit";
     copy = "The gate is open. Walk to the glowing door at the far right.";
     if (isPlayerAtExitDoor(player, door)) {
-      completeGuidedStage();
+      completeStage();
       step = "✓";
       title = "Stage complete";
       copy = "You powered the thermophile network and reached the auxiliary exit.";
@@ -1155,6 +1190,25 @@ function updateGuidedObjective() {
     guideCopy.textContent = copy;
   }
   tutorialAction.textContent = tutorial.completed ? "REPLAY TUTORIAL" : "START TUTORIAL";
+}
+
+function updateStandardStageProgression() {
+  if (scene.guidedStage || scene.stageComplete) {
+    return;
+  }
+
+  const allDoorsOpen = scene.doors.length > 0 && scene.doors.every((door) => door.state === "open");
+  const exitDoor = scene.doors.find((door) => door.position === 1);
+  if (allDoorsOpen && exitDoor) {
+    gameStatusCopy.textContent = "Both networks are powered. Reach the East Gate to complete the stage.";
+    if (isPlayerAtExitDoor(scene.player, exitDoor)) {
+      completeStage();
+    }
+  } else if (scene.doors.some((door) => door.state === "open")) {
+    gameStatusCopy.textContent = "One gate is open. Charge the other network, then reach the East Gate.";
+  } else {
+    gameStatusCopy.textContent = "Collect ember charges, match each network’s pigment, and power both gates.";
+  }
 }
 
 function drawEnergyEmbers(timestamp) {
@@ -1632,6 +1686,7 @@ function render(timestamp) {
       updateAuxiliaryDoors(timestamp);
       updatePredatorThreat(timestamp);
     }
+    updateStandardStageProgression();
     updateGuidedObjective();
     drawPlatforms();
     drawPredatorEyes(timestamp);
@@ -1673,23 +1728,75 @@ function playTone(frequency = 540) {
   oscillator.stop(start + 0.13);
 }
 
-function selectLevel(levelId, button) {
+function updateLevelCardStates() {
+  document.querySelectorAll(".level-card").forEach((button) => {
+    const levelId = button.dataset.level;
+    const levelIndex = levelOrder.indexOf(levelId);
+    const unlocked = isLevelUnlocked(levelId);
+    const completed = completedLevels.has(levelId);
+    const status = button.querySelector(".level-progress");
+    const selected = unlocked && levelId === scene.selectedLevel;
+
+    button.disabled = !unlocked;
+    button.setAttribute("aria-disabled", String(!unlocked));
+    button.setAttribute("aria-pressed", String(selected));
+    button.classList.toggle("locked", !unlocked);
+    button.classList.toggle("completed", completed);
+    button.classList.toggle("selected", selected);
+    status.dataset.state = completed ? "complete" : unlocked ? "available" : "locked";
+    status.textContent = completed
+      ? "COMPLETE"
+      : unlocked
+        ? selected ? "SELECTED" : "AVAILABLE"
+        : `LOCKED · COMPLETE LEVEL ${levels[levelOrder[levelIndex - 1]].number}`;
+  });
+  levelNumber.textContent = levels[scene.selectedLevel].number;
+}
+
+function getUnlockRequirement(levelId) {
+  const index = levelOrder.indexOf(levelId);
+  return index > 0 ? levels[levelOrder[index - 1]] : null;
+}
+
+function saveLevelCompletion(levelId) {
+  completedLevels.add(levelId);
+  if (progressionStorageAvailable) {
+    try {
+      window.localStorage.setItem(`${progressionStoragePrefix}${levelId}`, "true");
+    } catch (error) {
+      progressionStorageAvailable = false;
+      console.error("Level completion was recorded for this session, but could not be saved to browser storage.", error);
+      levelLockMessage.textContent = "Progress is unlocked for this session, but browser storage is unavailable. It may reset after reload.";
+    }
+  }
+  updateLevelCardStates();
+}
+
+function selectLevel(levelId) {
   const level = levels[levelId];
   if (!level) {
+    levelLockMessage.textContent = "That habitat could not be found. Choose an available habitat.";
+    return;
+  }
+  if (!isLevelUnlocked(levelId)) {
+    const requirement = getUnlockRequirement(levelId);
+    levelLockMessage.textContent = `${level.name} is locked. Complete Level ${requirement.number} first.`;
     return;
   }
 
   scene.selectedLevel = levelId;
-  levelNumber.textContent = level.number;
-  document.querySelectorAll(".level-card").forEach((card) => {
-    const selected = card === button;
-    card.classList.toggle("selected", selected);
-    card.setAttribute("aria-pressed", String(selected));
-  });
+  levelLockMessage.textContent = "";
+  updateLevelCardStates();
   playTone(440 + Number(level.number) * 55);
 }
 
 function startExpedition() {
+  if (!levels[scene.selectedLevel] || !isLevelUnlocked(scene.selectedLevel)) {
+    scene.selectedLevel = levelOrder[0];
+    levelLockMessage.textContent = "That habitat is locked. Complete each earlier level to unlock it.";
+    updateLevelCardStates();
+    return;
+  }
   const level = levels[scene.selectedLevel];
   const player = scene.player;
   scene.playing = true;
@@ -1708,12 +1815,36 @@ function startExpedition() {
   updatePigmentReadout();
   setPlayerState("idle");
   updateGuidedObjective();
-  gameModeLabel.textContent = scene.guidedStage ? "LEVEL 01 · GUIDED STAGE" : "EXPEDITION STARTED";
+  gameModeLabel.textContent = scene.guidedStage
+    ? "LEVEL 01 · GUIDED STAGE"
+    : `LEVEL ${level.number} · DUAL NETWORK`;
   activeLevelName.textContent = level.name;
   menuScreen.hidden = true;
   gameScreen.hidden = false;
   playTone(660);
   document.querySelector("#return-button").focus();
+}
+
+function initializeLevelSelectionFromUrl() {
+  const requestedLevel = new URLSearchParams(window.location.search).get("level");
+  if (!requestedLevel) {
+    updateLevelCardStates();
+    return;
+  }
+  if (!levels[requestedLevel]) {
+    levelLockMessage.textContent = "That habitat URL is not recognized. Choose an available habitat.";
+    updateLevelCardStates();
+    return;
+  }
+  if (!isLevelUnlocked(requestedLevel)) {
+    const requirement = getUnlockRequirement(requestedLevel);
+    levelLockMessage.textContent = `${levels[requestedLevel].name} is locked. Complete Level ${requirement.number} first.`;
+    updateLevelCardStates();
+    return;
+  }
+
+  scene.selectedLevel = requestedLevel;
+  updateLevelCardStates();
 }
 
 function returnToMenu() {
@@ -1726,7 +1857,7 @@ function returnToMenu() {
 }
 
 document.querySelectorAll(".level-card").forEach((button) => {
-  button.addEventListener("click", () => selectLevel(button.dataset.level, button));
+  button.addEventListener("click", () => selectLevel(button.dataset.level));
 });
 
 document.querySelector("#play-button").addEventListener("click", startExpedition);
@@ -1817,6 +1948,7 @@ volumeControl.addEventListener("input", () => {
   volume = Number(volumeControl.value) / 100;
 });
 
+initializeLevelSelectionFromUrl();
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 window.requestAnimationFrame(render);

@@ -371,6 +371,18 @@ h1 span {
   transform: translateX(3px);
 }
 
+.level-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+  filter: saturate(0.55);
+}
+
+.level-card:disabled:hover {
+  border-color: rgb(219 234 214 / 11%);
+  background: rgb(28 39 34 / 54%);
+  transform: none;
+}
+
 .level-card.selected {
   border-color: rgb(183 220 141 / 57%);
   background: linear-gradient(100deg, rgb(130 165 97 / 19%), rgb(30 45 37 / 72%));
@@ -404,6 +416,8 @@ h1 span {
 
 .level-info {
   display: grid;
+  min-width: 0;
+  flex: 1;
   gap: 3px;
 }
 
@@ -415,6 +429,32 @@ h1 span {
 .level-info small {
   color: #8d9a8f;
   font-size: 0.62rem;
+}
+
+.level-progress {
+  color: #9eaea0;
+  font-size: 0.48rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.level-progress[data-state="locked"] {
+  color: #d3a779;
+}
+
+.level-progress[data-state="complete"] {
+  color: #6ce7d1;
+}
+
+.level-lock-message {
+  margin: 0.55rem 0 0;
+  color: #d3a779;
+  font-size: 0.65rem;
+  line-height: 1.5;
+}
+
+.level-lock-message:empty {
+  display: none;
 }
 
 .level-check {
