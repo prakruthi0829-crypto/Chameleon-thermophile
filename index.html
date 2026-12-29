@@ -136,6 +136,18 @@
               <button class="tutorial-action" id="tutorial-action" type="button">START TUTORIAL</button>
             </div>
           </div>
+          <section class="stage-victory" id="stage-victory" hidden aria-labelledby="victory-title" aria-live="assertive">
+            <span class="eyebrow-line"></span>
+            <h3 id="victory-title">LEVEL 01 COMPLETE</h3>
+            <div class="victory-total"><span>FINAL SCORE</span><strong id="final-score">0</strong></div>
+            <div class="victory-breakdown">
+              <span>Embers <strong id="score-embers">0</strong></span>
+              <span>Nodes <strong id="score-nodes">0</strong></span>
+              <span>Exit <strong id="score-exit">0</strong></span>
+              <span>Spare energy <strong id="score-bonus">0</strong></span>
+            </div>
+            <p>100 per ember, 250 per node, 500 for the exit, plus 50 per spare charge.</p>
+          </section>
           <p>Collect embers, match the network’s pigment, and approach its nodes to transfer energy.</p>
           <div class="player-readout" aria-live="polite">
             <span>PLAYER STATE</span>
@@ -150,6 +162,10 @@
             <span class="ember-icon" aria-hidden="true">✦</span>
             <span>EMBER ENERGY</span>
             <strong id="ember-energy">0</strong>
+          </div>
+          <div class="score-readout" id="score-readout" hidden>
+            <span>STAGE SCORE</span>
+            <strong id="score-total">0</strong>
           </div>
           <div class="network-readout" aria-live="polite">
             <span>THERMOPHILE NETWORK</span>

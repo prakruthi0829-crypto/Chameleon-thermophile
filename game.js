@@ -32,6 +32,14 @@ const predatorStatus = document.querySelector("#predator-status");
 const predatorMeter = document.querySelector("#predator-meter");
 const predatorMeterFill = document.querySelector("#predator-meter-fill");
 const predatorHint = document.querySelector("#predator-hint");
+const scoreReadout = document.querySelector("#score-readout");
+const scoreTotal = document.querySelector("#score-total");
+const stageVictory = document.querySelector("#stage-victory");
+const finalScore = document.querySelector("#final-score");
+const scoreEmbers = document.querySelector("#score-embers");
+const scoreNodes = document.querySelector("#score-nodes");
+const scoreExit = document.querySelector("#score-exit");
+const scoreBonus = document.querySelector("#score-bonus");
 const stageGuide = document.querySelector("#stage-guide");
 const guideStep = document.querySelector("#guide-step");
 const guideTitle = document.querySelector("#guide-title");
@@ -62,6 +70,14 @@ if (!context || !menuScreen || !gameScreen || !levelNumber || !activeLevelName
   || !predatorMeter
   || !predatorMeterFill
   || !predatorHint
+  || !scoreReadout
+  || !scoreTotal
+  || !stageVictory
+  || !finalScore
+  || !scoreEmbers
+  || !scoreNodes
+  || !scoreExit
+  || !scoreBonus
   || !stageGuide
   || !guideStep
   || !guideTitle
@@ -119,6 +135,13 @@ const predatorMessages = {
   settling: "The eyes are losing track of Sol.",
 };
 
+const levelOneScoreAwards = {
+  ember: 100,
+  node: 250,
+  exit: 500,
+  spareEnergy: 50,
+};
+
 const scene = {
   width: 0,
   height: 0,
@@ -126,6 +149,13 @@ const scene = {
   selectedLevel: "canopy",
   guidedStage: false,
   stageComplete: false,
+  score: {
+    total: 0,
+    embers: 0,
+    nodes: 0,
+    exit: 0,
+    bonus: 0,
+  },
   predator: {
     enabled: false,
     position: 0.76,
@@ -559,6 +589,10 @@ function updatePigmentReadout() {
 function setupThermophileNetwork() {
   scene.guidedStage = scene.selectedLevel === "canopy";
   scene.stageComplete = false;
+  scene.score = { total: 0, embers: 0, nodes: 0, exit: 0, bonus: 0 };
+  scoreReadout.hidden = !scene.guidedStage;
+  stageVictory.hidden = true;
+  updateScoreReadout();
   scene.predator = {
     enabled: scene.guidedStage,
     position: 0.76,
@@ -816,6 +850,23 @@ function updateEmberReadout() {
   emberEnergyLabel.textContent = String(scene.player.emberEnergy);
 }
 
+function updateScoreReadout() {
+  scoreTotal.textContent = String(scene.score.total);
+  scoreEmbers.textContent = String(scene.score.embers);
+  scoreNodes.textContent = String(scene.score.nodes);
+  scoreExit.textContent = String(scene.score.exit);
+  scoreBonus.textContent = String(scene.score.bonus);
+}
+
+function awardLevelOneScore(category, points) {
+  if (!scene.guidedStage || points <= 0) {
+    return;
+  }
+  scene.score[category] += points;
+  scene.score.total += points;
+  updateScoreReadout();
+}
+
 function updateDoorEnergyReadout() {
   scene.doors.forEach((door, index) => {
     const pigment = pigments[door.pigmentIndex];
@@ -849,6 +900,7 @@ function updateEnergySources(timestamp) {
 
     ember.collected = true;
     player.emberEnergy += 1;
+    awardLevelOneScore("embers", levelOneScoreAwards.ember);
     updateEmberReadout();
     playTone(650 + Math.min(player.emberEnergy, 4) * 55);
   }
@@ -887,6 +939,7 @@ function updateThermophileNetwork() {
     updateDoorEnergyReadout();
     node.linked = true;
     node.state = "linked";
+    awardLevelOneScore("nodes", levelOneScoreAwards.node);
     newLinks += 1;
   }
 
@@ -998,6 +1051,29 @@ function updatePredatorThreat(timestamp) {
   }
 }
 
+function isPlayerAtExitDoor(player, door) {
+  const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
+  const doorContactDistance = 72 * scale;
+  return player.grounded
+    && player.platformIndex === null
+    && Math.abs(player.y) < 1
+    && Math.abs(player.x - getSceneX(door.position)) <= doorContactDistance;
+}
+
+function completeGuidedStage() {
+  if (scene.stageComplete) {
+    return;
+  }
+  scene.stageComplete = true;
+  awardLevelOneScore("exit", levelOneScoreAwards.exit);
+  awardLevelOneScore("bonus", scene.player.emberEnergy * levelOneScoreAwards.spareEnergy);
+  finalScore.textContent = String(scene.score.total);
+  stageVictory.hidden = false;
+  tutorialAction.hidden = true;
+  setPlayerState("complete");
+  playTone(1040);
+}
+
 function updateGuidedObjective() {
   if (!scene.guidedStage) {
     return;
@@ -1046,12 +1122,8 @@ function updateGuidedObjective() {
     step = "03";
     title = "Reach the auxiliary exit";
     copy = "The gate is open. Walk to the glowing door at the far right.";
-    const scale = Math.max(0.62, Math.min(0.95, scene.width / 1150));
-    if (player.grounded
-      && player.platformIndex === null
-      && Math.abs(player.x - getSceneX(door.position)) <= 72 * scale) {
-      scene.stageComplete = true;
-      setPlayerState("complete");
+    if (isPlayerAtExitDoor(player, door)) {
+      completeGuidedStage();
       step = "✓";
       title = "Stage complete";
       copy = "You powered the thermophile network and reached the auxiliary exit.";

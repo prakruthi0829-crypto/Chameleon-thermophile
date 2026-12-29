@@ -1043,6 +1043,89 @@ h1 span {
   line-height: 1.45;
 }
 
+.score-readout {
+  display: flex;
+  min-height: 27px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0.25rem 0 0.55rem;
+  color: #829287;
+  font-size: 0.53rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.score-readout[hidden],
+.stage-victory[hidden] {
+  display: none;
+}
+
+.score-readout strong {
+  color: #d7ed9f;
+  font-family: var(--display);
+  font-size: 0.78rem;
+}
+
+.stage-victory {
+  margin: 0.85rem 0 1rem;
+  padding: 0.85rem;
+  border: 1px solid rgb(183 220 141 / 30%);
+  border-left: 2px solid var(--mint);
+  border-radius: 4px;
+  background: linear-gradient(135deg, rgb(183 220 141 / 9%), rgb(108 231 209 / 4%));
+}
+
+.stage-victory h3 {
+  margin: 0.25rem 0 0.7rem;
+  color: #e5eee0;
+  font-family: var(--display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.victory-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: #9eaea0;
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.victory-total strong {
+  color: #d7ed9f;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  letter-spacing: 0;
+}
+
+.victory-breakdown {
+  display: grid;
+  margin-top: 0.45rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem 0.7rem;
+}
+
+.victory-breakdown span {
+  display: flex;
+  justify-content: space-between;
+  color: #aab8ac;
+  font-size: 0.56rem;
+}
+
+.victory-breakdown strong {
+  color: #e5eee0;
+}
+
+.game-panel .stage-victory p {
+  margin: 0.55rem 0 0;
+  color: #829287;
+  font-size: 0.55rem;
+  line-height: 1.5;
+}
+
 kbd {
   display: inline-block;
   min-width: 1.5em;
@@ -1139,6 +1222,11 @@ kbd {
   font-family: var(--display);
   font-size: 0.7rem;
   text-align: center;
+}
+
+.score-readout {
+  padding-top: 0.4rem;
+  border-top: 1px solid rgb(219 234 214 / 9%);
 }
 
 .network-readout {
