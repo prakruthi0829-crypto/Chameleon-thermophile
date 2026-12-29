@@ -1076,6 +1076,17 @@ h1 span {
   background: #6ce7d1;
 }
 
+.predator-readout[data-difficulty="advanced"][data-state="watching"] {
+  border-color: rgb(245 207 122 / 42%);
+}
+
+.predator-readout[data-difficulty="advanced"][data-state="alert"],
+.predator-readout[data-difficulty="advanced"][data-state="spotted"] {
+  border-color: rgb(255 140 112 / 72%);
+  box-shadow: 0 0 14px rgb(255 92 70 / 16%);
+  animation: predator-danger-pulse 650ms ease-in-out infinite alternate;
+}
+
 .game-panel .predator-readout p {
   margin: 0.3rem 0 0;
   color: #aab8ac;
@@ -1658,6 +1669,11 @@ kbd {
 @keyframes glow-drift {
   from { transform: translate3d(-12px, -6px, 0) scale(0.92); }
   to { transform: translate3d(22px, 15px, 0) scale(1.08); }
+}
+
+@keyframes predator-danger-pulse {
+  from { background-color: rgb(7 17 13 / 38%); }
+  to { background-color: rgb(92 28 24 / 60%); }
 }
 
 @keyframes copy-enter {
